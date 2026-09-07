@@ -86,12 +86,14 @@ class Enemy extends Character {
     }
 
     applyKnockback(angle, force = 650) {
-        // Immediate additive visual impulse offset (0ms client reaction, zero rubberbanding)
-        const pushDist = Math.min(65, (force || 650) * 0.085);
-        this.impulseOffsetX = Math.cos(angle) * pushDist;
-        this.impulseOffsetY = Math.sin(angle) * pushDist;
-        this.x = this.netX + this.impulseOffsetX;
-        this.y = this.netY + this.impulseOffsetY;
+        // Immediate client-side knockback prediction (0ms instant visual reaction)
+        const pushDist = Math.min(48, (force || 650) * 0.075);
+        this.netX += Math.cos(angle) * pushDist;
+        this.netY += Math.sin(angle) * pushDist;
+        this.x = this.netX;
+        this.y = this.netY;
+        this.impulseOffsetX = 0;
+        this.impulseOffsetY = 0;
     }
 
     updateNetworkInterpolation(dt, game) {
@@ -99,7 +101,7 @@ class Enemy extends Character {
         if (!buffer || buffer.length === 0) return;
 
         const ping = (game && game.network && game.network.ping) ? game.network.ping : 35;
-        const interpDelay = Math.max(25, Math.min(60, ping * 0.7));
+        const interpDelay = Math.max(20, Math.min(50, ping * 0.7));
         const renderTime = Date.now() - interpDelay;
 
         let s0 = null;
@@ -121,11 +123,11 @@ class Enemy extends Character {
             const targetY = s0.y + (s1.y - s0.y) * t;
 
             const dist = Math.hypot(targetX - this.netX, targetY - this.netY);
-            if (dist > 180) {
+            if (dist > 160) {
                 this.netX = targetX;
                 this.netY = targetY;
             } else {
-                const lerpRate = Math.min(1, 18 * dt);
+                const lerpRate = Math.min(1, 20 * dt);
                 this.netX += (targetX - this.netX) * lerpRate;
                 this.netY += (targetY - this.netY) * lerpRate;
             }
@@ -135,28 +137,17 @@ class Enemy extends Character {
             if (diff > Math.PI) diff -= Math.PI * 2;
             this.r = s0.r + diff * t;
         } else if (s0) {
-            const lerpRate = Math.min(1, 18 * dt);
+            const lerpRate = Math.min(1, 20 * dt);
             this.netX += (s0.x - this.netX) * lerpRate;
             this.netY += (s0.y - this.netY) * lerpRate;
             let diff = (s0.r - this.r) % (Math.PI * 2);
             if (diff < -Math.PI) diff += Math.PI * 2;
             if (diff > Math.PI) diff -= Math.PI * 2;
-            this.r += diff * Math.min(1, 18 * dt);
+            this.r += diff * Math.min(1, 20 * dt);
         }
 
-        // Decay the visual knockback impulse offset smoothly
-        if (Math.abs(this.impulseOffsetX) > 0.2 || Math.abs(this.impulseOffsetY) > 0.2) {
-            const decay = Math.pow(0.002, dt);
-            this.impulseOffsetX *= decay;
-            this.impulseOffsetY *= decay;
-        } else {
-            this.impulseOffsetX = 0;
-            this.impulseOffsetY = 0;
-        }
-
-        // Render position is smoothly tracked base network position + decaying local impulse
-        this.x = this.netX + this.impulseOffsetX;
-        this.y = this.netY + this.impulseOffsetY;
+        this.x = this.netX;
+        this.y = this.netY;
     }
 
     onServerDamaged(damage, newHp, pushAngle, pushForce, attackerId, game) {

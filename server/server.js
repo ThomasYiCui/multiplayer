@@ -298,15 +298,14 @@ const WORLDS = {
     }
 };
 
-// SERVER SIMULATION TICK LOOP (20 Hz)
-const SERVER_TICK_RATE = 20; // 20 updates per second
-const DT = 1 / SERVER_TICK_RATE; // 0.05s
+// SERVER SIMULATION TICK LOOP (30 Hz)
+const SERVER_TICK_RATE = 30; // 30 updates per second (33.3ms DT)
+const DT = 1 / SERVER_TICK_RATE; // 0.0333s
 
 setInterval(() => {
     for (const worldId in WORLDS) {
         const world = WORLDS[worldId];
         const playerCount = Object.keys(world.players).length;
-        if (playerCount === 0) continue; // Skip computing AI when no players are in the world
 
         for (const enemyId in world.enemies) {
             const enemy = world.enemies[enemyId];
@@ -320,7 +319,7 @@ setInterval(() => {
 
             // 2. Knockback Friction Decay
             if (Math.abs(enemy.knockbackX) > 2 || Math.abs(enemy.knockbackY) > 2) {
-                const friction = Math.pow(0.05, DT);
+                const friction = Math.pow(0.01, DT);
                 enemy.knockbackX *= friction;
                 enemy.knockbackY *= friction;
             } else {
@@ -328,16 +327,18 @@ setInterval(() => {
                 enemy.knockbackY = 0;
             }
 
-            // 3. Find Nearest Player
+            // 3. Find Nearest Player (Skip AI pathfinding if no players online)
             let nearestPlayer = null;
             let minDist = Infinity;
-            for (const pid in world.players) {
-                const p = world.players[pid];
-                if (p.hp <= 0) continue;
-                const dist = Math.hypot(p.x - enemy.x, p.y - enemy.y);
-                if (dist < minDist) {
-                    minDist = dist;
-                    nearestPlayer = p;
+            if (playerCount > 0) {
+                for (const pid in world.players) {
+                    const p = world.players[pid];
+                    if (p.hp <= 0) continue;
+                    const dist = Math.hypot(p.x - enemy.x, p.y - enemy.y);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        nearestPlayer = p;
+                    }
                 }
             }
 
@@ -345,7 +346,7 @@ setInterval(() => {
             let moveVx = 0;
             let moveVy = 0;
 
-            // Only steer forward when not in initial hit recoil
+            // Only steer forward when not in hit stun recoil
             if (enemy.hitStunTimer <= 0) {
                 if (nearestPlayer && minDist <= enemy.aggroRadius) {
                     const playerRadius = nearestPlayer.size || 20;
@@ -376,6 +377,16 @@ setInterval(() => {
                             maxHp: nearestPlayer.maxHp,
                             pushAngle: pushAngle,
                             pushForce: 450
+                        });
+
+                        io.to(`spectator-${world.id}`).emit('combatEvent', {
+                            type: 'enemyAttack',
+                            attacker: enemy.name,
+                            target: nearestPlayer.name,
+                            damage: enemy.damage,
+                            x: nearestPlayer.x,
+                            y: nearestPlayer.y,
+                            time: Date.now()
                         });
 
                         if (nearestPlayer.hp <= 0) {
@@ -412,12 +423,12 @@ setInterval(() => {
                 }
             }
 
-            // 5. Additive Physics Integration (Movement Velocity + Knockback Impulse)
+            // 5. Additive Physics Integration
             enemy.x += (moveVx + enemy.knockbackX) * DT;
             enemy.y += (moveVy + enemy.knockbackY) * DT;
         }
 
-        // Broadcast World Enemies Snapshot (20 Hz)
+        // Broadcast World Enemies Snapshot (30 Hz)
         const snapshots = Object.values(world.enemies).map(e => ({
             id: e.id,
             type: e.type,
@@ -431,9 +442,44 @@ setInterval(() => {
             isDead: e.isDead
         }));
 
-        io.to(world.id).emit('enemiesUpdate', {
+        if (playerCount > 0) {
+            io.to(world.id).emit('enemiesUpdate', {
+                time: Date.now(),
+                enemies: snapshots
+            });
+        }
+
+        // Broadcast Live World Spectator State (30 Hz)
+        io.to(`spectator-${world.id}`).emit('spectatorUpdate', {
             time: Date.now(),
-            enemies: snapshots
+            worldId: world.id,
+            worldName: world.name,
+            tickRate: SERVER_TICK_RATE,
+            players: Object.values(world.players).map(p => ({
+                id: p.id,
+                name: p.name,
+                level: p.level || 1,
+                hp: p.hp,
+                maxHp: p.maxHp,
+                x: p.x,
+                y: p.y,
+                r: p.r,
+                color: p.color
+            })),
+            enemies: Object.values(world.enemies).map(e => ({
+                id: e.id,
+                type: e.type,
+                name: e.name,
+                x: Math.round(e.x * 10) / 10,
+                y: Math.round(e.y * 10) / 10,
+                r: Math.round(e.r * 100) / 100,
+                hp: Math.round(e.hp),
+                maxHp: e.maxHp,
+                size: e.size || 18,
+                aggroRadius: e.aggroRadius || 250,
+                isAttacking: e.isAttacking,
+                isDead: e.isDead
+            }))
         });
     }
 }, 1000 / SERVER_TICK_RATE);
@@ -491,30 +537,51 @@ app.get('/', (req, res) => {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Game Server Dashboard</title>
+  <title>Aethelgard Server Dashboard & Spectator</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="/socket.io/socket.io.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: #0b0f19; color: #f1f5f9; padding: 30px 20px; display: flex; justify-content: center; }
-    .container { max-width: 960px; width: 100%; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
-    h1 { font-size: 22px; color: #38bdf8; display: flex; align-items: center; gap: 10px; }
-    .header-links { display: flex; align-items: center; gap: 12px; }
-    .play-link { background: #0284c7; color: white; text-decoration: none; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; }
-    .status-badge { background: #064e3b; color: #34d399; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; border: 1px solid #059669; }
+    body { background: #070b14; color: #f1f5f9; padding: 24px 16px; display: flex; justify-content: center; }
+    .container { max-width: 1040px; width: 100%; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    h1 { font-size: 22px; color: #38bdf8; display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -0.5px; }
+    .header-links { display: flex; align-items: center; gap: 10px; }
+    .play-link { background: linear-gradient(135deg, #0284c7, #0369a1); color: white; text-decoration: none; padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; box-shadow: 0 4px 12px rgba(2,132,199,0.3); }
+    .status-badge { background: #064e3b; color: #34d399; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 700; border: 1px solid #059669; }
     
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 24px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }
-    .card-title { font-size: 12px; color: #94a3b8; text-transform: uppercase; font-weight: 700; margin-bottom: 8px; }
-    .card-value { font-size: 26px; font-weight: 700; color: #f8fafc; }
-    .progress-bg { background: #334155; border-radius: 6px; height: 8px; margin-top: 10px; overflow: hidden; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; position: relative; overflow: hidden; }
+    .card-title { font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 800; letter-spacing: 0.5px; margin-bottom: 6px; }
+    .card-value { font-size: 24px; font-weight: 800; color: #f8fafc; }
+    .progress-bg { background: #1e293b; border-radius: 6px; height: 6px; margin-top: 8px; overflow: hidden; }
     .progress-fill { background: #38bdf8; height: 100%; width: 0%; transition: width 0.3s ease; }
 
-    .table-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 24px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th { text-align: left; font-size: 12px; color: #64748b; text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid #334155; }
-    td { padding: 12px; font-size: 14px; border-bottom: 1px solid #334155; }
-    .room-badge { background: #0f172a; color: #38bdf8; padding: 4px 10px; border-radius: 6px; font-weight: bold; border: 1px solid #334155; }
+    /* SPECTATOR SECTION */
+    .spectator-panel { background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 18px; margin-bottom: 20px; }
+    .spectator-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+    .spectator-title { font-size: 16px; font-weight: 800; color: #38bdf8; display: flex; align-items: center; gap: 8px; }
+    .realm-tabs { display: flex; gap: 6px; }
+    .realm-tab { background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+    .realm-tab.active { background: #0284c7; color: #ffffff; border-color: #38bdf8; }
+    
+    .radar-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .radar-toggle { font-size: 12px; color: #94a3b8; display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .radar-toggle input { cursor: pointer; accent-color: #0284c7; }
+    .fps-badge { margin-left: auto; font-size: 11px; font-family: monospace; color: #34d399; background: #064e3b; padding: 3px 8px; border-radius: 6px; border: 1px solid #059669; }
+
+    .canvas-container { position: relative; width: 100%; height: 460px; background: #020617; border: 1px solid #1e293b; border-radius: 10px; overflow: hidden; }
+    #spectatorCanvas { width: 100%; height: 100%; display: block; }
+    
+    .combat-log-bar { background: #020617; border-top: 1px solid #1e293b; padding: 8px 12px; font-family: monospace; font-size: 11px; color: #94a3b8; height: 32px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: flex; align-items: center; gap: 8px; }
+    .log-tag { color: #f59e0b; font-weight: bold; }
+
+    /* TABLES */
+    .table-card { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 18px; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { text-align: left; font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 800; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+    td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #1e293b; }
+    .room-badge { background: #020617; color: #38bdf8; padding: 3px 8px; border-radius: 6px; font-weight: bold; border: 1px solid #1e293b; font-size: 12px; }
     .user-tag { color: #f8fafc; font-weight: 700; }
     .lvl-tag { color: #38bdf8; font-weight: 700; }
     .gold-tag { color: #fbbf24; font-weight: 700; }
@@ -523,7 +590,7 @@ app.get('/', (req, res) => {
 <body>
   <div class="container">
     <header>
-      <h1>Multiplayer Server Status</h1>
+      <h1>Aethelgard Server & Live Spectator</h1>
       <div class="header-links">
         <a href="https://thomasyicui.github.io/multiplayer/" target="_blank" class="play-link">Play Game</a>
         <span class="status-badge" id="statusBadge">Online</span>
@@ -536,8 +603,12 @@ app.get('/', (req, res) => {
         <div class="card-value" id="playerCount">0</div>
       </div>
       <div class="card">
+        <div class="card-title">Server Simulation</div>
+        <div class="card-value" style="font-size: 18px; padding-top: 4px; color: #34d399;">30 Hz (33ms)</div>
+      </div>
+      <div class="card">
         <div class="card-title">Database</div>
-        <div class="card-value" style="font-size: 18px; padding-top: 6px;" id="dbStatus">Loading...</div>
+        <div class="card-value" style="font-size: 16px; padding-top: 6px;" id="dbStatus">Loading...</div>
       </div>
       <div class="card">
         <div class="card-title">Registered Accounts</div>
@@ -550,28 +621,58 @@ app.get('/', (req, res) => {
       </div>
       <div class="card">
         <div class="card-title">Server Uptime</div>
-        <div class="card-value" style="font-size: 18px; padding-top: 6px;" id="uptimeValue">0s</div>
+        <div class="card-value" style="font-size: 16px; padding-top: 6px;" id="uptimeValue">0s</div>
+      </div>
+    </div>
+
+    <!-- LIVE SERVER PERSPECTIVE SPECTATOR & RADAR -->
+    <div class="spectator-panel">
+      <div class="spectator-header">
+        <div class="spectator-title">
+          <span>Live Server Spectator & Radar</span>
+        </div>
+        <div class="realm-tabs">
+          <button class="realm-tab active" onclick="switchRealm('world-1')">Server 1 (Aethelgard)</button>
+          <button class="realm-tab" onclick="switchRealm('world-2')">Server 2 (Valoria)</button>
+          <button class="realm-tab" onclick="switchRealm('world-3')">Server 3 (Eldoria)</button>
+        </div>
+      </div>
+
+      <div class="radar-controls">
+        <label class="radar-toggle"><input type="checkbox" id="chkHitboxes" checked> Hitboxes (Green)</label>
+        <label class="radar-toggle"><input type="checkbox" id="chkAttackRange" checked> Attack Contact (Red)</label>
+        <label class="radar-toggle"><input type="checkbox" id="chkAggro" checked> Aggro Radius</label>
+        <label class="radar-toggle"><input type="checkbox" id="chkLabels" checked> Nameplates & HP</label>
+        <span class="fps-badge" id="spectatorFps">Tick: 30 Hz | Ping: --ms</span>
+      </div>
+
+      <div class="canvas-container">
+        <canvas id="spectatorCanvas" width="960" height="460"></canvas>
+      </div>
+      <div class="combat-log-bar" id="combatLogBar">
+        <span class="log-tag">[SERVER EVENT]</span> <span id="logText">Listening to server simulation tick...</span>
       </div>
     </div>
 
     <div class="table-card">
-      <div class="card-title">Active Servers (Max 50 Players)</div>
+      <div class="card-title">Active Realms (Max 50 Players)</div>
       <table>
         <thead>
           <tr>
             <th>Server Name</th>
             <th>Players</th>
+            <th>Simulation</th>
             <th>Status</th>
           </tr>
         </thead>
         <tbody id="worldsTableBody">
-          <tr><td colspan="3">Loading servers...</td></tr>
+          <tr><td colspan="4">Loading realms...</td></tr>
         </tbody>
       </table>
     </div>
 
     <div class="table-card">
-      <div class="card-title">MongoDB Registered Accounts & Player Stats</div>
+      <div class="card-title">Registered Accounts & Live Stats</div>
       <table>
         <thead>
           <tr>
@@ -591,6 +692,7 @@ app.get('/', (req, res) => {
   </div>
 
   <script>
+    // 1. STATS POLLING
     async function updateStats() {
       try {
         const res = await fetch('/api/stats');
@@ -610,7 +712,8 @@ app.get('/', (req, res) => {
           <tr>
             <td><span class="room-badge">\${w.name}</span></td>
             <td>\${w.playerCount} / \${w.maxPlayers}</td>
-            <td><span style="color: #34d399; font-weight: bold;">Open</span></td>
+            <td><span style="color: #38bdf8; font-weight: bold;">30 Hz Authoritative</span></td>
+            <td><span style="color: #34d399; font-weight: bold;">Online</span></td>
           </tr>
         \`).join('');
 
@@ -635,9 +738,198 @@ app.get('/', (req, res) => {
         document.getElementById('statusBadge').style.color = '#fca5a5';
       }
     }
-
     setInterval(updateStats, 2000);
     updateStats();
+
+    // 2. LIVE SPECTATOR RADAR (Socket.io)
+    let currentRealm = 'world-1';
+    let spectatorData = { players: [], enemies: [] };
+    let floatingCombatTexts = [];
+
+    const socket = io();
+    socket.on('connect', () => {
+      socket.emit('spectateRealm', { worldId: currentRealm });
+    });
+
+    socket.on('spectatorUpdate', (data) => {
+      if (data.worldId === currentRealm) {
+        spectatorData = data;
+      }
+    });
+
+    socket.on('combatEvent', (evt) => {
+      floatingCombatTexts.push({
+        text: \`-\${evt.damage}\`,
+        x: evt.x,
+        y: evt.y,
+        color: evt.type === 'playerAttack' ? '#ef4444' : '#f59e0b',
+        life: 1.0
+      });
+      document.getElementById('logText').innerText = \`[\${new Date().toLocaleTimeString()}] \${evt.attacker} hit \${evt.target} for \${evt.damage} DMG at (\${Math.round(evt.x)}, \${Math.round(evt.y)})\`;
+    });
+
+    function switchRealm(realmId) {
+      socket.emit('leaveSpectateRealm', { worldId: currentRealm });
+      currentRealm = realmId;
+      socket.emit('spectateRealm', { worldId: currentRealm });
+      document.querySelectorAll('.realm-tab').forEach((tab, idx) => {
+        tab.classList.toggle('active', (idx === 0 && realmId === 'world-1') || (idx === 1 && realmId === 'world-2') || (idx === 2 && realmId === 'world-3'));
+      });
+    }
+
+    // 3. CANVAS RENDER LOOP
+    const canvas = document.getElementById('spectatorCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      canvas.width = canvas.parentElement.clientWidth;
+      canvas.height = canvas.parentElement.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let lastFrameTime = performance.now();
+    function renderRadar() {
+      const now = performance.now();
+      const dt = (now - lastFrameTime) / 1000;
+      lastFrameTime = now;
+
+      ctx.fillStyle = '#030712';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Grid Lines (Every 100px)
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.4)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 60) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 60) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      const showHitboxes = document.getElementById('chkHitboxes').checked;
+      const showAttackRange = document.getElementById('chkAttackRange').checked;
+      const showAggro = document.getElementById('chkAggro').checked;
+      const showLabels = document.getElementById('chkLabels').checked;
+
+      // Render Enemies
+      if (spectatorData.enemies) {
+        for (const e of spectatorData.enemies) {
+          if (e.isDead) continue;
+
+          // Aggro Radius
+          if (showAggro) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.15)';
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.03)';
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.aggroRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Attack Contact Reach (Red Dashed)
+          if (showAttackRange) {
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.6)';
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.size + 20, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // Physical Collision Hitbox (Green Solid)
+          if (showHitboxes) {
+            ctx.strokeStyle = '#22c55e';
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Enemy Body
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.fillStyle = e.type === 'Slime' ? '#10b981' : e.type === 'Goblin' ? '#16a34a' : e.type === 'Skeleton' ? '#cbd5e1' : '#047857';
+          ctx.beginPath();
+          ctx.arc(0, 0, e.size * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Labels & HP bar
+          if (showLabels) {
+            const barW = 32;
+            const barH = 4;
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(e.x - barW/2 - 1, e.y - e.size - 12, barW + 2, barH + 2);
+            ctx.fillStyle = '#10b981';
+            ctx.fillRect(e.x - barW/2, e.y - e.size - 11, barW * Math.max(0, e.hp / e.maxHp), barH);
+
+            ctx.font = 'bold 9px "Segoe UI", monospace';
+            ctx.fillStyle = '#f1f5f9';
+            ctx.textAlign = 'center';
+            ctx.fillText(e.name, e.x, e.y - e.size - 15);
+          }
+        }
+      }
+
+      // Render Players
+      if (spectatorData.players) {
+        for (const p of spectatorData.players) {
+          // Player Body
+          ctx.fillStyle = p.color || '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Facing ray
+          ctx.strokeStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + Math.cos(p.r || 0) * 26, p.y + Math.sin(p.r || 0) * 26);
+          ctx.stroke();
+
+          // Player Label & HP
+          if (showLabels) {
+            const barW = 38;
+            const barH = 5;
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(p.x - barW/2 - 1, p.y - 28, barW + 2, barH + 2);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(p.x - barW/2, p.y - 27, barW * Math.max(0, p.hp / p.maxHp), barH);
+
+            ctx.font = 'bold 10px "Segoe UI", sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.fillText(\`\${p.name} (Lv.\${p.level})\`, p.x, p.y - 32);
+          }
+        }
+      }
+
+      // Floating Combat Damage Numbers
+      for (let i = floatingCombatTexts.length - 1; i >= 0; i--) {
+        const item = floatingCombatTexts[i];
+        item.life -= dt * 1.5;
+        item.y -= dt * 25;
+        if (item.life <= 0) {
+          floatingCombatTexts.splice(i, 1);
+          continue;
+        }
+        ctx.font = 'bold 14px "Segoe UI", sans-serif';
+        ctx.fillStyle = item.color;
+        ctx.globalAlpha = Math.max(0, item.life);
+        ctx.textAlign = 'center';
+        ctx.fillText(item.text, item.x, item.y);
+        ctx.globalAlpha = 1.0;
+      }
+
+      requestAnimationFrame(renderRadar);
+    }
+    requestAnimationFrame(renderRadar);
   </script>
 </body>
 </html>
@@ -956,11 +1248,17 @@ io.on('connection', (socket) => {
         const angle = pushAngle !== undefined ? pushAngle : Math.atan2(enemy.y - attacker.y, enemy.x - attacker.x);
         const force = pushForce || 600;
 
+        const pushDist = Math.min(48, (force || 600) * 0.075);
+
         enemy.hitStunTimer = 0.35; // Stun enemy so knockback takes full effect without walking forward
         enemy.attackCooldownTimer = Math.max(enemy.attackCooldownTimer, 0.45); // Cancel and reset attack timer
         enemy.isAttacking = false;
-        enemy.knockbackX = Math.cos(angle) * force;
-        enemy.knockbackY = Math.sin(angle) * force;
+        
+        // Instant server knockback displacement (prevents delayed second slide)
+        enemy.x += Math.cos(angle) * pushDist;
+        enemy.y += Math.sin(angle) * pushDist;
+        enemy.knockbackX = 0;
+        enemy.knockbackY = 0;
 
         io.to(currentWorld).emit('enemyDamaged', {
             enemyId: enemy.id,
@@ -970,6 +1268,17 @@ io.on('connection', (socket) => {
             maxHp: enemy.maxHp,
             pushAngle: angle,
             pushForce: force
+        });
+
+        // Notify spectators of combat hit
+        io.to(`spectator-${currentWorld}`).emit('combatEvent', {
+            type: 'playerAttack',
+            attacker: attacker.name,
+            target: enemy.name,
+            damage: actualDamage,
+            x: enemy.x,
+            y: enemy.y,
+            time: Date.now()
         });
 
         if (enemy.hp <= 0) {
@@ -1023,6 +1332,15 @@ io.on('connection', (socket) => {
                 }
             }, 12000);
         }
+    });
+
+    // SPECTATOR RADAR (Dashboard / Server perspective)
+    socket.on('spectateRealm', ({ worldId }) => {
+        socket.join(`spectator-${worldId || 'world-1'}`);
+    });
+
+    socket.on('leaveSpectateRealm', ({ worldId }) => {
+        socket.leave(`spectator-${worldId || 'world-1'}`);
     });
 
     // DISCONNECT
