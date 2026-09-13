@@ -1246,9 +1246,9 @@ io.on('connection', (socket) => {
         enemy.hp = Math.max(0, enemy.hp - actualDamage);
 
         const angle = pushAngle !== undefined ? pushAngle : Math.atan2(enemy.y - attacker.y, enemy.x - attacker.x);
-        const force = pushForce || 600;
+        const force = pushForce || 650;
 
-        const pushDist = Math.min(48, (force || 600) * 0.075);
+        const pushDist = Math.min(48, force * 0.075);
 
         enemy.hitStunTimer = 0.35; // Stun enemy so knockback takes full effect without walking forward
         enemy.attackCooldownTimer = Math.max(enemy.attackCooldownTimer, 0.45); // Cancel and reset attack timer
