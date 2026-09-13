@@ -1248,17 +1248,13 @@ io.on('connection', (socket) => {
         const angle = pushAngle !== undefined ? pushAngle : Math.atan2(enemy.y - attacker.y, enemy.x - attacker.x);
         const force = pushForce || 650;
 
-        const pushDist = Math.min(48, force * 0.075);
-
-        enemy.hitStunTimer = 0.35; // Stun enemy so knockback takes full effect without walking forward
+        enemy.hitStunTimer = 0.28; // Stun enemy so knockback takes full effect without walking forward
         enemy.attackCooldownTimer = Math.max(enemy.attackCooldownTimer, 0.45); // Cancel and reset attack timer
         enemy.isAttacking = false;
         
-        // Instant server knockback displacement (prevents delayed second slide)
-        enemy.x += Math.cos(angle) * pushDist;
-        enemy.y += Math.sin(angle) * pushDist;
-        enemy.knockbackX = 0;
-        enemy.knockbackY = 0;
+        // Physical Velocity Knockback
+        enemy.knockbackX = Math.cos(angle) * force;
+        enemy.knockbackY = Math.sin(angle) * force;
 
         io.to(currentWorld).emit('enemyDamaged', {
             enemyId: enemy.id,

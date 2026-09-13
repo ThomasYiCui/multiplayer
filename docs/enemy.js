@@ -31,12 +31,9 @@ class Enemy extends Character {
         this.wanderAngle = Math.random() * Math.PI * 2;
         this.wanderTimer = Math.random() * 2 + 1.5;
 
-        // Visual Additive Knockback Impulse & Server Network Coordinates
+        // Visual Network Coordinates
         this.netX = x;
         this.netY = y;
-        this.pendingKnockbackX = 0;
-        this.pendingKnockbackY = 0;
-        this.lastKnockbackTime = 0;
 
         // Network Snapshot Interpolation Buffer
         this.snapshotBuffer = [];
@@ -50,49 +47,35 @@ class Enemy extends Character {
         }
 
         // Handle teleport or initial spawn sync
-        if (Math.hypot(data.x - this.netX, data.y - this.netY) > 250) {
+        if (Math.hypot(data.x - this.netX, data.y - this.netY) > 350) {
             this.netX = data.x;
             this.netY = data.y;
             this.x = data.x;
             this.y = data.y;
-            this.pendingKnockbackX = 0;
-            this.pendingKnockbackY = 0;
-            this.lastKnockbackTime = 0;
-        }
-
-        let snapX = data.x;
-        let snapY = data.y;
-
-        // If a server snapshot was in-flight when we hit the enemy, preserve our predicted knockback
-        const now = Date.now();
-        if (this.lastKnockbackTime && (now - this.lastKnockbackTime < 250)) {
-            snapX += this.pendingKnockbackX;
-            snapY += this.pendingKnockbackY;
-        } else if (this.pendingKnockbackX !== 0 || this.pendingKnockbackY !== 0) {
-            this.pendingKnockbackX = 0;
-            this.pendingKnockbackY = 0;
+            this.knockbackX = 0;
+            this.knockbackY = 0;
         }
 
         const snap = {
-            x: snapX,
-            y: snapY,
+            x: data.x,
+            y: data.y,
             r: data.r !== undefined ? data.r : this.r,
             hp: data.hp !== undefined ? data.hp : this.hp,
             maxHp: data.maxHp !== undefined ? data.maxHp : this.maxHp,
             isAttacking: data.isAttacking || false,
             isDead: data.isDead || false,
-            time: data.time || now
+            time: data.time || Date.now()
         };
 
         this.snapshotBuffer.push(snap);
 
-        const cutoff = now - 1500;
+        const cutoff = Date.now() - 1500;
         while (this.snapshotBuffer.length > 2 && this.snapshotBuffer[0].time < cutoff) {
             this.snapshotBuffer.shift();
         }
 
-        this.targetX = snapX;
-        this.targetY = snapY;
+        this.targetX = data.x;
+        this.targetY = data.y;
         if (data.r !== undefined) this.targetR = data.r;
         if (data.hp !== undefined) this.hp = data.hp;
         if (data.maxHp !== undefined) this.maxHp = data.maxHp;
@@ -101,30 +84,27 @@ class Enemy extends Character {
     }
 
     applyKnockback(angle, force = 650) {
-        // Immediate client-side knockback prediction (0ms instant visual reaction)
-        const pushDist = Math.min(48, (force || 650) * 0.075);
-        const dx = Math.cos(angle) * pushDist;
-        const dy = Math.sin(angle) * pushDist;
-
-        this.pendingKnockbackX += dx;
-        this.pendingKnockbackY += dy;
-        this.lastKnockbackTime = Date.now();
-
-        this.netX += dx;
-        this.netY += dy;
-        this.x = this.netX;
-        this.y = this.netY;
-
-        // Shift all buffered older snapshots so network interpolation doesn't rubberband backwards
-        if (this.snapshotBuffer && this.snapshotBuffer.length > 0) {
-            for (const snap of this.snapshotBuffer) {
-                snap.x += dx;
-                snap.y += dy;
-            }
-        }
+        // Immediate client-side physical knockback velocity (0ms instant response)
+        this.knockbackX = Math.cos(angle) * force;
+        this.knockbackY = Math.sin(angle) * force;
     }
 
     updateNetworkInterpolation(dt, game) {
+        // 1. Process physical velocity knockback slide with snappy exponential friction
+        if (Math.abs(this.knockbackX) > 2 || Math.abs(this.knockbackY) > 2) {
+            this.x += this.knockbackX * dt;
+            this.y += this.knockbackY * dt;
+            this.netX = this.x;
+            this.netY = this.y;
+            const friction = Math.pow(0.01, dt);
+            this.knockbackX *= friction;
+            this.knockbackY *= friction;
+            return;
+        } else {
+            this.knockbackX = 0;
+            this.knockbackY = 0;
+        }
+
         const buffer = this.snapshotBuffer;
         if (!buffer || buffer.length === 0) return;
 
@@ -184,17 +164,15 @@ class Enemy extends Character {
         this.hitCooldown = 0.25;
 
         const isSelfAttacker = (game && game.selfId && attackerId === game.selfId);
-        if (isSelfAttacker) {
-            // Server confirmed our hit: clear client prediction offset
-            this.pendingKnockbackX = 0;
-            this.pendingKnockbackY = 0;
-            this.lastKnockbackTime = 0;
-        } else {
+        if (!isSelfAttacker) {
             if (game && game.spawnDamageCounter) {
                 game.spawnDamageCounter(this.x, this.y - this.size - 18, damage, '#ef4444');
             }
 
             const angle = pushAngle !== undefined ? pushAngle : Math.random() * Math.PI * 2;
+            const force = pushForce || 650;
+            this.applyKnockback(angle, force);
+
             if (game && game.spawnBlood) {
                 game.spawnBlood(this.x, this.y, this.bloodColor, newHp <= 0 ? 26 : 10, angle, newHp <= 0);
             }
