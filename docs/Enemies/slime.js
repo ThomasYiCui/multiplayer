@@ -90,14 +90,31 @@ class Slime extends Enemy {
     drawBody(ctx) {
         ctx.save();
         ctx.translate(this.x, this.y);
+
+        // Soft ground shadow
+        const shadowScale = this.isAirborne ? 0.75 : 1.0;
+        ctx.save();
+        ctx.scale(this.scaleX * shadowScale, this.scaleY * shadowScale * 0.4);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.beginPath();
+        ctx.arc(0, this.size * 2.1, this.size * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Slime body scaling (squash and stretch)
         ctx.scale(this.scaleX, this.scaleY);
 
         if (this.hitFlash > 0) {
             ctx.fillStyle = '#ef4444';
             ctx.shadowColor = '#ef4444';
-            ctx.shadowBlur = 12;
+            ctx.shadowBlur = 14;
         } else {
-            ctx.fillStyle = this.color;
+            // 3D Jelly Gradient
+            const bodyGrad = ctx.createRadialGradient(-this.size * 0.25, -this.size * 0.35, this.size * 0.15, 0, 0, this.size * 1.1);
+            bodyGrad.addColorStop(0, '#34d399');
+            bodyGrad.addColorStop(0.55, '#10b981');
+            bodyGrad.addColorStop(1, '#047857');
+            ctx.fillStyle = bodyGrad;
             ctx.shadowBlur = 0;
         }
 
@@ -105,34 +122,61 @@ class Slime extends Enemy {
         ctx.beginPath();
         ctx.arc(0, 0, this.size, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = this.hitFlash > 0 ? '#b91c1c' : '#064e3b';
+        ctx.lineWidth = 2.2;
         ctx.stroke();
 
-        // Slime Core Glow
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.beginPath();
-        ctx.arc(0, -this.size * 0.3, this.size * 0.4, 0, Math.PI * 2);
-        ctx.fill();
+        // Inner translucent core
+        if (this.hitFlash <= 0) {
+            ctx.fillStyle = 'rgba(167, 243, 208, 0.45)';
+            ctx.beginPath();
+            ctx.arc(0, 2, this.size * 0.45, 0, Math.PI * 2);
+            ctx.fill();
 
-        // Eyes
+            // Floating mini-bubbles inside jelly
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.beginPath();
+            ctx.arc(-this.size * 0.35, 3, 2, 0, Math.PI * 2);
+            ctx.arc(this.size * 0.3, -2, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Specular Top-Left Gloss Highlight
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+            ctx.beginPath();
+            ctx.ellipse(-this.size * 0.32, -this.size * 0.4, this.size * 0.35, this.size * 0.16, -Math.PI / 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Animated Expressive Eyes
         const eyeAngle = this.r + Math.PI;
         const eyeDist = this.size * 0.45;
-        const leftEyeX = Math.cos(eyeAngle - 0.45) * eyeDist;
-        const leftEyeY = Math.sin(eyeAngle - 0.45) * eyeDist;
-        const rightEyeX = Math.cos(eyeAngle + 0.45) * eyeDist;
-        const rightEyeY = Math.sin(eyeAngle + 0.45) * eyeDist;
+        const leftEyeX = Math.cos(eyeAngle - 0.42) * eyeDist;
+        const leftEyeY = Math.sin(eyeAngle - 0.42) * eyeDist;
+        const rightEyeX = Math.cos(eyeAngle + 0.42) * eyeDist;
+        const rightEyeY = Math.sin(eyeAngle + 0.42) * eyeDist;
 
+        // Eye whites
         ctx.fillStyle = '#f8fafc';
         ctx.beginPath();
-        ctx.arc(leftEyeX, leftEyeY, 3, 0, Math.PI * 2);
-        ctx.arc(rightEyeX, rightEyeY, 3, 0, Math.PI * 2);
+        ctx.arc(leftEyeX, leftEyeY, 3.4, 0, Math.PI * 2);
+        ctx.arc(rightEyeX, rightEyeY, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#064e3b';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Pupils
+        ctx.fillStyle = '#064e3b';
+        ctx.beginPath();
+        ctx.arc(leftEyeX, leftEyeY, 2, 0, Math.PI * 2);
+        ctx.arc(rightEyeX, rightEyeY, 2, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#047857';
+        // Eye glint
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(leftEyeX, leftEyeY, 1.5, 0, Math.PI * 2);
-        ctx.arc(rightEyeX, rightEyeY, 1.5, 0, Math.PI * 2);
+        ctx.arc(leftEyeX - 0.7, leftEyeY - 0.7, 0.9, 0, Math.PI * 2);
+        ctx.arc(rightEyeX - 0.7, rightEyeY - 0.7, 0.9, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
