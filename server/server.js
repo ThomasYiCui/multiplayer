@@ -142,6 +142,7 @@ async function createUser(username, hashedPassword) {
 }
 
 async function saveUserStats(userData) {
+    if (!userData || userData.isGuest) return;
     if (useMongo && UserModel && mongoose.connection.readyState === 1) {
         try {
             await UserModel.updateOne(
@@ -1027,6 +1028,35 @@ io.on('connection', (socket) => {
         } catch (err) {
             console.error('Login error:', err);
             socket.emit('authError', `Login error: ${err.message || 'Unknown server error'}`);
+        }
+    });
+
+    // GUEST INSTANT LOGIN (FAST DEV & TESTING)
+    socket.on('guestLogin', ({ customName } = {}) => {
+        try {
+            const cleanName = (customName || '').trim();
+            const guestSuffix = Math.floor(1000 + Math.random() * 9000);
+            const guestName = cleanName ? (cleanName.length > 14 ? cleanName.substring(0, 14) : cleanName) : `Guest_${guestSuffix}`;
+
+            currentUser = {
+                username: guestName,
+                isGuest: true,
+                level: 1,
+                xp: 0,
+                gold: 50,
+                hp: 100,
+                maxHp: 100,
+                attack: 10,
+                defense: 5,
+                equipment: { weapon: null, armor: null },
+                inventory: []
+            };
+
+            socket.emit('authSuccess', { user: currentUser });
+            console.log(`Guest player connected: ${guestName}`);
+        } catch (err) {
+            console.error('Guest login error:', err);
+            socket.emit('authError', `Guest login error: ${err.message || 'Unknown server error'}`);
         }
     });
 

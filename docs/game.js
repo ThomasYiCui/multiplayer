@@ -100,6 +100,16 @@ class Game {
             if (e.key === 'Enter') submitAuth();
         });
 
+        // Guest Instant Multiplayer Mode
+        const guestBtn = document.getElementById('guestBtn');
+        if (guestBtn) {
+            guestBtn.addEventListener('click', () => {
+                this.isOffline = false;
+                const enteredName = usernameInput.value.trim();
+                this.network.guestLogin(enteredName);
+            });
+        }
+
         // Offline Dev Mode
         document.getElementById('offlineBtn').addEventListener('click', () => {
             const name = usernameInput.value.trim() || 'SoloDev';

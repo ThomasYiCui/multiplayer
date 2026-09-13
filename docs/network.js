@@ -185,6 +185,14 @@ class NetworkManager {
         this.socket.emit('login', { username, password });
     }
 
+    guestLogin(customName = '') {
+        if (!this.socket || !this.socket.connected) {
+            alert('Server is waking up (takes ~30s on free hosting). Please wait a moment and try again.');
+            return;
+        }
+        this.socket.emit('guestLogin', { customName });
+    }
+
     joinWorld(worldId) {
         if (!this.socket || !this.socket.connected) {
             alert('Server is waking up. Please wait a moment and try again.');
