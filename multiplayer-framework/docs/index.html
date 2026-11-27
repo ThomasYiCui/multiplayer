@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multiplayer Packet &amp; Messaging Framework</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+</head>
+
+<body>
+    <div class="app-shell">
+        <!-- TOP STATUS & PING BAR -->
+        <header class="top-bar panel">
+            <div class="top-row">
+                <div class="brand-group">
+                    <div class="status-pill" id="connectionBadge">
+                        <span class="status-dot connecting" id="statusDot"></span>
+                        <span id="statusText">Connecting...</span>
+                    </div>
+                    <span class="meta-chip" id="serverUrlLabel">ws://localhost:3000</span>
+                    <span class="meta-chip" id="clientIdBadge">ID: --</span>
+                </div>
+
+                <form class="name-form" id="nameForm">
+                    <input
+                        type="text"
+                        id="nameInput"
+                        placeholder="Your nickname..."
+                        maxlength="20"
+                        autocomplete="off"
+                    >
+                    <button type="submit" id="setNameBtn" class="btn btn-secondary">Set Name</button>
+                </form>
+            </div>
+
+            <div class="ping-bar">
+                <div class="metric">
+                    <span class="metric-label">Ping</span>
+                    <span class="metric-value" id="pingCurrent">-- ms</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Avg</span>
+                    <span class="metric-value" id="pingAvg">-- ms</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Jitter</span>
+                    <span class="metric-value" id="pingJitter">-- ms</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Packets (Out / In)</span>
+                    <span class="metric-value" id="packetCount">0 / 0</span>
+                </div>
+                <button type="button" id="pingNowBtn" class="btn btn-primary btn-sm">Ping Now</button>
+            </div>
+        </header>
+
+        <!-- MAIN WORKSPACE GRID -->
+        <main class="main-grid">
+            <!-- LEFT COLUMN: MULTIPLAYER CHAT -->
+            <section class="panel chat-panel">
+                <div class="panel-header">
+                    <h2>Multiplayer Chat</h2>
+                    <span class="panel-subtitle">Broadcasts via <code>server.send_packet({ type: "chat", text })</code></span>
+                </div>
+
+                <div class="chat-messages" id="chatMessages"></div>
+
+                <form class="chat-form" id="chatForm">
+                    <input
+                        type="text"
+                        id="chatInput"
+                        placeholder="Type a message and press Enter..."
+                        maxlength="500"
+                        autocomplete="off"
+                    >
+                    <button type="submit" id="sendChatBtn" class="btn btn-primary">Send</button>
+                </form>
+            </section>
+
+            <!-- RIGHT COLUMN: CONNECTED CLIENTS & PACKET SANDBOX -->
+            <div class="right-column">
+                <section class="panel clients-panel">
+                    <div class="panel-header">
+                        <h2>Connected Clients (<span id="clientCount">0</span>)</h2>
+                        <span class="panel-subtitle">Live RTT ping per client</span>
+                    </div>
+                    <ul class="clients-list" id="clientsList">
+                        <li class="empty-state">Waiting for server...</li>
+                    </ul>
+                </section>
+
+                <section class="panel sandbox-panel">
+                    <div class="panel-header">
+                        <h2>Dev Packet Sandbox</h2>
+                        <span class="panel-subtitle">Inspect &amp; send raw JSON packets</span>
+                    </div>
+
+                    <div class="quick-actions">
+                        <button type="button" id="sendKeyWBtn" class="btn btn-secondary btn-sm">
+                            Send {"type":"key","key":"W"}
+                        </button>
+                        <button type="button" id="sendPingTestBtn" class="btn btn-secondary btn-sm">
+                            Send {"type":"ping_test"}
+                        </button>
+                    </div>
+
+                    <label class="toggle-row" for="wasdToggle">
+                        <input type="checkbox" id="wasdToggle">
+                        <span>Send WASD key packets while typing outside inputs</span>
+                    </label>
+
+                    <div class="custom-json-row">
+                        <textarea
+                            id="customJsonInput"
+                            rows="3"
+                            spellcheck="false"
+                            placeholder='{"type": "custom", "message": "hello", "broadcast": true}'
+                        >{"type": "key", "key": "W"}</textarea>
+                        <div class="custom-json-actions">
+                            <span id="jsonErrorText" class="json-error"></span>
+                            <button type="button" id="sendCustomPacketBtn" class="btn btn-primary btn-sm">Send Packet</button>
+                        </div>
+                    </div>
+
+                    <div class="packet-log-header">
+                        <span>Live Packet Inspector</span>
+                        <button type="button" id="clearLogBtn" class="btn btn-ghost btn-xs">Clear Log</button>
+                    </div>
+                    <div class="packet-log" id="packetLog"></div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script src="network.js"></script>
+    <script src="game.js"></script>
+</body>
+
+</html>
