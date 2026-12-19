@@ -1,824 +1,844 @@
 /**
- * Fullscreen Canvas Lobby System + Game Starter
+ * Adventure Game Online — Main Client Integrator
  *
- * Everything is rendered directly on `#canvi`.
- * Add your game logic in `updateGame(dt)` and game graphics in `drawGame(ctx, width, height)`.
+ * Connects MultiplayerClient (`network.js`), GameData (`shared/gameData.js`),
+ * DungeonGen (`shared/dungeonGen.js`), CombatEngine (`client/combat.js`),
+ * WorldRenderer (`client/renderer.js`), and GameUI (`client/ui.js`) on `#canvi`.
  */
 
-const canvas = document.getElementById('canvi');
-const ctx = canvas.getContext('2d');
+(function () {
+    'use strict';
 
-const server = new MultiplayerClient();
-window.server = server;
+    const canvas = document.getElementById('canvi');
+    const ctx = canvas.getContext('2d');
 
-// =========================================================
-// VIEWPORT & INPUT STATE
-// =========================================================
+    const GD = window.GameData;
+    const DG = window.DungeonGen;
+    const CE = window.CombatEngine;
+    const WR = window.WorldRenderer;
+    const UI = window.GameUI;
 
-let width = window.innerWidth;
-let height = window.innerHeight;
-let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const server = new MultiplayerClient();
+    window.server = server;
 
-const keys = {};
-const mouse = { x: 0, y: 0, down: false };
-
-// Interactive canvas widgets collected each frame for click/hover hit-testing
-let uiButtons = [];
-let uiInputs = [];
-let activeInputId = null;
-
-// =========================================================
-// LOBBY CLIENT STATE
-// =========================================================
-
-let screen = 'browser'; // 'browser' | 'lobby' | 'game'
-let lobbies = [];
-let currentLobby = null;
-
-const inputValues = {
-    name: '',
-    joinCode: ''
-};
-
-let toast = { text: '', color: '#f87171', timer: 0 };
-let animTime = 0;
-
-function showToast(text, color = '#f87171', duration = 3.2) {
-    toast.text = text;
-    toast.color = color;
-    toast.timer = duration;
-}
-
-function resize() {
-    width = window.innerWidth;
-    height = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-
-window.addEventListener('resize', resize);
-resize();
-
-// =========================================================
-// CANVAS INPUT HANDLING
-// =========================================================
-
-function isPointInRect(px, py, rect) {
-    return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
-}
-
-canvas.addEventListener('pointermove', (e) => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-});
-
-canvas.addEventListener('pointerdown', (e) => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-    mouse.down = true;
-
-    // 1. Check canvas text inputs
-    let clickedInput = null;
-    for (const inp of uiInputs) {
-        if (isPointInRect(mouse.x, mouse.y, inp)) {
-            clickedInput = inp.id;
-            break;
-        }
+    // Optional purchase SFX (original adventuregame buy.mp3)
+    const buyAudio = new Audio('buy.mp3');
+    buyAudio.volume = 0.45;
+    function playBuySound() {
+        try {
+            buyAudio.currentTime = 0;
+            buyAudio.play().catch(() => {});
+        } catch (_err) {}
     }
-    activeInputId = clickedInput;
 
-    // 2. Check canvas buttons
-    for (let i = uiButtons.length - 1; i >= 0; i -= 1) {
-        const btn = uiButtons[i];
-        if (!btn.disabled && isPointInRect(mouse.x, mouse.y, btn)) {
-            btn.onClick();
-            break;
-        }
+    // =========================================================
+    // VIEWPORT & CAMERA STATE
+    // =========================================================
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const camera = { x: 0, y: 0, zoom: 1, shakeX: 0, shakeY: 0 };
+
+    function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-});
 
-window.addEventListener('pointerup', () => {
-    mouse.down = false;
-});
+    window.addEventListener('resize', resize);
+    resize();
 
-window.addEventListener('keydown', (e) => {
-    if (activeInputId) {
-        if (e.key === 'Escape') {
-            activeInputId = null;
-            return;
+    // =========================================================
+    // CORE CLIENT STATE
+    // =========================================================
+
+    let screen = 'browser'; // 'browser' | 'lobby' | 'game'
+    let lobbies = [];
+    let currentLobby = null;
+
+    const account = {
+        loggedIn: false,
+        username: null
+    };
+
+    const ui = UI.createUIState();
+    const combat = CE.createCombatState();
+    window.combatState = combat;
+
+    // Load saved localStorage profile immediately for seamless guest persistence
+    let localSaveKey = CE.SaveManager.DEFAULT_KEY;
+    let profile = CE.SaveManager.loadLocal(localSaveKey) || CE.SaveManager.createDefaultProfile();
+    let derivedStats = CE.computeClientStats(profile);
+
+    // Current generated world geometry (Overworld or active Dungeon)
+    let worldSeed = 42;
+    let currentZone = 'overworld';
+    let overworldGeom = DG.generateOverworld(worldSeed);
+    let activeWorld = overworldGeom;
+    const dungeonCache = new Map();
+
+    // Spell & consumable client cooldown timers (synced visually with hotbar)
+    const spellCooldowns = [0, 0, 0, 0];
+    let consumableCooldown = 0;
+    let localAutosaveTimer = 0;
+
+    // Input state
+    const keys = Object.create(null);
+    const mouse = { x: width / 2, y: height / 2, down: false, justPressed: false };
+    let dashJustPressed = false;
+
+    function getDungeonGeometry(dungeonId, seed) {
+        const key = `${dungeonId}_${seed}`;
+        if (!dungeonCache.has(key)) {
+            dungeonCache.set(key, DG.generateDungeon(dungeonId, seed));
         }
-        if (e.key === 'Backspace') {
-            e.preventDefault();
-            inputValues[activeInputId] = inputValues[activeInputId].slice(0, -1);
-            return;
-        }
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            if (activeInputId === 'name') {
-                submitNickname();
-            } else if (activeInputId === 'joinCode') {
-                submitJoinCode();
+        return dungeonCache.get(key);
+    }
+
+    function switchZone(zoneId, seed, spawnPos) {
+        currentZone = zoneId || 'overworld';
+        if (currentZone === 'overworld') {
+            if (seed && seed !== worldSeed) {
+                worldSeed = seed;
+                overworldGeom = DG.generateOverworld(worldSeed);
             }
-            activeInputId = null;
+            activeWorld = overworldGeom;
+        } else {
+            activeWorld = getDungeonGeometry(currentZone, seed || worldSeed);
+        }
+
+        const spawn = spawnPos || (activeWorld.spawn ? activeWorld.spawn : { x: 0, y: 140 });
+        CE.resetZoneState(combat, spawn, currentZone, currentZone === 'overworld' ? null : currentZone);
+        camera.x = combat.player.x;
+        camera.y = combat.player.y;
+    }
+
+    function saveProgressLocally() {
+        const key = account.loggedIn && account.username
+            ? `mp_adv_acc_${account.username.toLowerCase()}`
+            : localSaveKey;
+        CE.SaveManager.saveLocal(key, profile);
+    }
+
+    // =========================================================
+    // ACTION DISPATCHER PASSED TO UI
+    // =========================================================
+
+    function triggerSpellSlot(slotIndex) {
+        if (screen !== 'game' || ui.activeModal || combat.player.dead) return;
+        const equipped = Array.isArray(profile.equippedSpells) ? profile.equippedSpells : [];
+        const spellId = equipped[slotIndex];
+        if (!spellId) return;
+        const def = GD.SPELLS[spellId];
+        if (!def) return;
+        if (spellCooldowns[slotIndex] > 0) return;
+
+        const manaCost = Math.max(1, Math.round(def.manaCost * (derivedStats.manaCostMult || 1)));
+        if (combat.player.mana < manaCost) {
+            UI.addToast(ui, 'Not enough Mana!', '#60a5fa', 1.4);
             return;
         }
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            e.preventDefault();
-            const maxLen = activeInputId === 'joinCode' ? 4 : 18;
-            if (inputValues[activeInputId].length < maxLen) {
-                const ch = activeInputId === 'joinCode' ? e.key.toUpperCase() : e.key;
-                inputValues[activeInputId] += ch;
+
+        const cd = Math.max(0.08, def.cooldown * (derivedStats.spellCdMult || 1));
+        spellCooldowns[slotIndex] = cd;
+        combat.player.mana = Math.max(0, combat.player.mana - manaCost);
+
+        server.send_packet({
+            type: 'cast_spell',
+            slot: slotIndex,
+            spellId,
+            angle: combat.player.aimAngle
+        });
+    }
+
+    function triggerQuickConsumable(kind) {
+        if (screen !== 'game' || combat.player.dead || consumableCooldown > 0) return;
+        const cons = profile.consumables || {};
+        let itemId = null;
+        if (kind === 'hp') {
+            if ((cons.health_potion || 0) > 0) itemId = 'health_potion';
+            else if ((cons.bandage || 0) > 0) itemId = 'bandage';
+            else if ((cons.elixir || 0) > 0) itemId = 'elixir';
+        } else if (kind === 'mana') {
+            if ((cons.mana_potion || 0) > 0) itemId = 'mana_potion';
+            else if ((cons.elixir || 0) > 0) itemId = 'elixir';
+        } else if ((cons[kind] || 0) > 0) {
+            itemId = kind;
+        }
+
+        if (!itemId) {
+            UI.addToast(ui, kind === 'mana' ? 'No Mana Potions left!' : 'No Healing items left!', '#fbbf24', 1.6);
+            return;
+        }
+        const def = GD.CONSUMABLES[itemId];
+        consumableCooldown = def ? (def.cooldown || 3) : 3;
+        server.send_packet({ type: 'use_consumable', itemId });
+    }
+
+    function selectHotbarSlot(slot) {
+        if (slot !== 'weapon' && slot !== 'pickaxe' && slot !== 'axe') return;
+        combat.player.activeSlot = slot;
+        server.send_packet({ type: 'select_slot', slot });
+    }
+
+    function tryWorldInteract() {
+        if (screen !== 'game' || ui.activeModal || combat.player.dead) return false;
+        const px = combat.player.x;
+        const py = combat.player.y;
+
+        if (currentZone === 'overworld') {
+            // 1. Check Town NPCs
+            let nearestNpc = null;
+            let bestDist = 115;
+            for (let i = 0; i < GD.TOWN_NPCS.length; i += 1) {
+                const npc = GD.TOWN_NPCS[i];
+                const d = Math.hypot(px - npc.x, py - npc.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    nearestNpc = npc;
+                }
+            }
+            if (nearestNpc) {
+                UI.openModal(ui, 'shop', { npcId: nearestNpc.id });
+                return true;
+            }
+
+            // 2. Check Dungeon Portals
+            const portals = activeWorld.portals || [];
+            for (let i = 0; i < portals.length; i += 1) {
+                const p = portals[i];
+                if (Math.hypot(px - p.x, py - p.y) < (p.r || 64) + 55) {
+                    server.send_packet({ type: 'enter_dungeon', dungeonId: p.dungeonId });
+                    return true;
+                }
+            }
+        } else if (activeWorld.exitPortal) {
+            const ep = activeWorld.exitPortal;
+            if (Math.hypot(px - ep.x, py - ep.y) < (ep.r || 52) + 58) {
+                server.send_packet({ type: 'exit_dungeon' });
+                return true;
             }
         }
-        return;
+        return false;
     }
 
-    keys[e.key.toLowerCase()] = true;
-});
-
-window.addEventListener('keyup', (e) => {
-    keys[e.key.toLowerCase()] = false;
-});
-
-// =========================================================
-// LOBBY ACTIONS
-// =========================================================
-
-function submitNickname() {
-    const clean = inputValues.name.trim();
-    if (!clean) return;
-    server.send_packet({ type: 'set_name', name: clean });
-    showToast(`Name set to "${clean}"`, '#34d399', 2.2);
-}
-
-function submitJoinCode() {
-    const code = inputValues.joinCode.trim().toUpperCase();
-    if (!code) {
-        showToast('Enter a 4-character lobby code first.', '#fbbf24');
-        return;
-    }
-    server.send_packet({ type: 'join_lobby', lobbyId: code });
-    inputValues.joinCode = '';
-}
-
-// =========================================================
-// NETWORK HOOKS
-// =========================================================
-
-server.on('connect', () => {
-    server.send_packet({ type: 'get_lobbies' });
-});
-
-server.on('disconnect', () => {
-    currentLobby = null;
-    screen = 'browser';
-    showToast('Disconnected from server. Reconnecting...', '#f87171', 4);
-});
-
-server.on_recieve((json) => {
-    if (json.type === 'welcome') {
-        if (json.client?.name && !inputValues.name) {
-            inputValues.name = json.client.name;
+    const uiActions = {
+        sendPacket(packet) {
+            if (!packet || typeof packet !== 'object') return;
+            // Attach localStorage save when joining or creating account so progress carries over
+            if (packet.type === 'account_register' || packet.type === 'join_lobby') {
+                packet = Object.assign({}, packet, { saveData: profile });
+            }
+            if (packet.type === 'select_slot' && packet.slot) {
+                combat.player.activeSlot = packet.slot;
+            }
+            if (packet.type === 'buy_item' || packet.type === 'craft_item' || packet.type === 'sell_item' || packet.type === 'sell_all_drops') {
+                playBuySound();
+            }
+            server.send_packet(packet);
+        },
+        playBuySound,
+        playClickSound() {},
+        closeModal() {
+            UI.closeModal(ui);
+        },
+        onSelectHotbar(slot) {
+            selectHotbarSlot(slot);
+        },
+        onCastSpell(slotIndex) {
+            triggerSpellSlot(slotIndex);
+        },
+        onUseConsumable(itemId) {
+            triggerQuickConsumable(itemId);
+        },
+        onDash() {
+            dashJustPressed = true;
+        },
+        onRecallTown() {
+            server.send_packet({ type: 'recall_town' });
+        },
+        onReturnToLobby() {
+            saveProgressLocally();
+            server.send_packet({ type: 'return_to_lobby' });
+        },
+        onGuestLogout() {
+            account.loggedIn = false;
+            account.username = null;
+            server.send_packet({ type: 'account_logout' });
         }
-        return;
-    }
+    };
 
-    if (json.type === 'lobbies_list') {
-        lobbies = Array.isArray(json.lobbies) ? json.lobbies : [];
-        return;
-    }
+    // =========================================================
+    // DOM INPUT LISTENERS
+    // =========================================================
 
-    if (json.type === 'lobby_joined') {
-        currentLobby = json.lobby;
-        screen = currentLobby.status === 'in_game' ? 'game' : 'lobby';
-        activeInputId = null;
-        return;
-    }
+    canvas.addEventListener('pointermove', (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+        UI.handlePointerMove(ui, mouse.x, mouse.y);
+    });
 
-    if (json.type === 'lobby_updated') {
-        currentLobby = json.lobby;
-        if (screen === 'game' && currentLobby.status === 'waiting') {
-            screen = 'lobby';
+    canvas.addEventListener('pointerdown', (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+
+        const consumed = UI.handlePointerDown(ui, mouse.x, mouse.y, uiActions);
+        if (consumed) return;
+
+        if (screen === 'game' && !ui.activeModal && e.button === 0) {
+            mouse.down = true;
+            mouse.justPressed = true;
         }
-        return;
-    }
+    });
 
-    if (json.type === 'lobby_left') {
+    window.addEventListener('pointerup', () => {
+        mouse.down = false;
+        UI.handlePointerUp(ui);
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+        if (screen !== 'game' || ui.activeModal || ui.chatOpen) {
+            e.preventDefault();
+            UI.handleWheel(ui, e.deltaY);
+        }
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+        const consumed = UI.handleKeyDown(ui, e, uiActions);
+        if (consumed) return;
+
+        const k = e.key.toLowerCase();
+        keys[k] = true;
+        keys[e.code] = true;
+
+        if (screen !== 'game' || ui.activeModal) return;
+
+        if (e.key === 'Shift' && !e.repeat) {
+            dashJustPressed = true;
+        } else if (k === '1') {
+            selectHotbarSlot('weapon');
+        } else if (k === '2') {
+            selectHotbarSlot('pickaxe');
+        } else if (k === '3') {
+            selectHotbarSlot('axe');
+        } else if (k === 'e') {
+            triggerSpellSlot(0);
+        } else if (k === 'q') {
+            triggerSpellSlot(1);
+        } else if (k === 'f') {
+            triggerSpellSlot(2);
+        } else if (k === 't') {
+            triggerSpellSlot(3);
+        } else if (k === 'b' && !e.repeat) {
+            triggerQuickConsumable('hp');
+        } else if (k === 'n' && !e.repeat) {
+            triggerQuickConsumable('mana');
+        } else if (k === 'h' && !e.repeat) {
+            server.send_packet({ type: 'recall_town' });
+        } else if (e.code === 'Space' && !e.repeat) {
+            e.preventDefault();
+            tryWorldInteract();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        keys[e.key.toLowerCase()] = false;
+        keys[e.code] = false;
+    });
+
+    window.addEventListener('blur', () => {
+        for (const k in keys) keys[k] = false;
+        mouse.down = false;
+    });
+
+    // =========================================================
+    // NETWORK HANDLERS (`MultiplayerClient`)
+    // =========================================================
+
+    server.on('connect', () => {
+        server.send_packet({ type: 'get_lobbies' });
+        if (!account.loggedIn && profile) {
+            server.send_packet({ type: 'load_profile', saveData: profile });
+        }
+    });
+
+    server.on('disconnect', () => {
+        saveProgressLocally();
         currentLobby = null;
         screen = 'browser';
-        return;
-    }
-
-    if (json.type === 'game_started') {
-        currentLobby = json.lobby;
-        screen = 'game';
-        activeInputId = null;
-        return;
-    }
-
-    if (json.type === 'lobby_error') {
-        showToast(json.message || 'Lobby error', '#f87171');
-    }
-});
-
-server.connect();
-
-// =========================================================
-// CANVAS UI DRAWING PRIMITIVES
-// =========================================================
-
-function drawRoundRect(x, y, w, h, r = 10) {
-    const radius = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.arcTo(x + w, y, x + w, y + h, radius);
-    ctx.arcTo(x + w, y + h, x, y + h, radius);
-    ctx.arcTo(x, y + h, x, y, radius);
-    ctx.arcTo(x, y, x + w, y, radius);
-    ctx.closePath();
-}
-
-function drawButton(x, y, w, h, label, onClick, style = {}) {
-    const disabled = Boolean(style.disabled);
-    const hovered = !disabled && isPointInRect(mouse.x, mouse.y, { x, y, w, h });
-    const bg = disabled
-        ? '#1e293b'
-        : hovered
-            ? (style.hoverBg || '#0ea5e9')
-            : (style.bg || '#1e293b');
-    const border = disabled
-        ? '#334155'
-        : hovered
-            ? (style.hoverBorder || '#38bdf8')
-            : (style.border || '#334155');
-    const textColor = disabled ? '#64748b' : (style.color || '#f8fafc');
-
-    drawRoundRect(x, y, w, h, style.radius ?? 9);
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.strokeStyle = border;
-    ctx.lineWidth = style.lineWidth ?? 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = textColor;
-    ctx.font = style.font || '600 14px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + w / 2, y + h / 2 + 0.5);
-
-    uiButtons.push({ x, y, w, h, onClick, disabled });
-}
-
-function drawTextInput(id, x, y, w, h, placeholder) {
-    const focused = activeInputId === id;
-    const hovered = isPointInRect(mouse.x, mouse.y, { x, y, w, h });
-    const val = inputValues[id] || '';
-
-    drawRoundRect(x, y, w, h, 9);
-    ctx.fillStyle = '#090f1d';
-    ctx.fill();
-    ctx.strokeStyle = focused ? '#38bdf8' : (hovered ? '#475569' : '#26344d');
-    ctx.lineWidth = focused ? 2 : 1.5;
-    ctx.stroke();
-
-    ctx.font = '500 14px Consolas, monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-
-    const showCursor = focused && Math.floor(animTime * 2) % 2 === 0;
-    const displayText = val ? (val + (showCursor ? '|' : '')) : (focused && showCursor ? '|' : placeholder);
-    ctx.fillStyle = val ? '#f1f5f9' : '#64748b';
-    ctx.fillText(displayText, x + 12, y + h / 2 + 0.5);
-
-    uiInputs.push({ id, x, y, w, h });
-}
-
-function drawBackground() {
-    ctx.fillStyle = '#0b1120';
-    ctx.fillRect(0, 0, width, height);
-
-    // Subtle animated grid
-    const spacing = 48;
-    const shift = (animTime * 12) % spacing;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let gx = -spacing + shift; gx < width + spacing; gx += spacing) {
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, height);
-    }
-    for (let gy = -spacing + shift; gy < height + spacing; gy += spacing) {
-        ctx.moveTo(0, gy);
-        ctx.lineTo(width, gy);
-    }
-    ctx.stroke();
-
-    // Soft ambient radial glow
-    const glow = ctx.createRadialGradient(width * 0.5, height * 0.28, 20, width * 0.5, height * 0.28, Math.max(width, height) * 0.65);
-    glow.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
-    glow.addColorStop(1, 'rgba(11, 17, 32, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, width, height);
-}
-
-function drawTopStatusBar() {
-    const barW = Math.min(860, width - 40);
-    const barX = (width - barW) / 2;
-    const barY = 22;
-
-    drawRoundRect(barX, barY, barW, 48, 12);
-    ctx.fillStyle = 'rgba(17, 24, 39, 0.9)';
-    ctx.fill();
-    ctx.strokeStyle = '#26344d';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Connection indicator dot
-    ctx.beginPath();
-    ctx.arc(barX + 22, barY + 24, 5, 0, Math.PI * 2);
-    ctx.fillStyle = server.connected ? '#34d399' : '#f87171';
-    ctx.fill();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 15px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('MULTIPLAYER LOBBY', barX + 38, barY + 24);
-
-    // Ping & online counter on right
-    const statusText = server.connected
-        ? `${server.clients.length} Online  •  Ping: ${server.ping || '--'} ms`
-        : 'Connecting...';
-    ctx.fillStyle = server.connected ? '#94a3b8' : '#fbbf24';
-    ctx.font = '600 13px Consolas, monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(statusText, barX + barW - 18, barY + 24);
-}
-
-// =========================================================
-// SCREEN 1: LOBBY BROWSER
-// =========================================================
-
-function drawLobbyBrowser() {
-    drawTopStatusBar();
-
-    const panelW = Math.min(860, width - 40);
-    const panelX = (width - panelW) / 2;
-    let y = 88;
-
-    // --- Profile & Quick Actions Bar ---
-    drawRoundRect(panelX, y, panelW, 74, 12);
-    ctx.fillStyle = 'rgba(17, 24, 39, 0.88)';
-    ctx.fill();
-    ctx.strokeStyle = '#26344d';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 11px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('YOUR NAME', panelX + 16, y + 10);
-
-    const nameW = Math.min(200, panelW * 0.24);
-    drawTextInput('name', panelX + 16, y + 27, nameW, 34, 'Enter name...');
-    drawButton(panelX + 16 + nameW + 8, y + 27, 66, 34, 'Save', submitNickname, {
-        bg: '#162033',
-        hoverBg: '#1e3a5f',
-        font: '600 13px Inter, Segoe UI, sans-serif'
+        ui.activeTrade = null;
+        ui.tradeInvite = null;
+        UI.closeModal(ui);
+        UI.addToast(ui, 'Disconnected from server. Reconnecting...', '#f87171', 4);
     });
 
-    // Right side: Join by Code + Create Lobby
-    const createW = 148;
-    const joinBtnW = 68;
-    const codeW = 92;
-    const rightEnd = panelX + panelW - 16;
-
-    drawButton(rightEnd - createW, y + 27, createW, 34, '+ Create Lobby', () => {
-        server.send_packet({ type: 'create_lobby' });
-    }, {
-        bg: '#22c55e',
-        hoverBg: '#4ade80',
-        border: '#22c55e',
-        hoverBorder: '#86efac',
-        color: '#052e16',
-        disabled: !server.connected
-    });
-
-    const joinBtnX = rightEnd - createW - 14 - joinBtnW;
-    const codeInputX = joinBtnX - 8 - codeW;
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 11px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('ROOM CODE', codeInputX, y + 10);
-
-    drawTextInput('joinCode', codeInputX, y + 27, codeW, 34, 'CODE');
-    drawButton(joinBtnX, y + 27, joinBtnW, 34, 'Join', submitJoinCode, {
-        bg: '#0ea5e9',
-        hoverBg: '#38bdf8',
-        border: '#0ea5e9',
-        color: '#06121e',
-        disabled: !server.connected
-    });
-
-    // --- Open Lobbies Panel ---
-    y += 92;
-    const listH = Math.max(220, height - y - 54);
-    drawRoundRect(panelX, y, panelW, listH, 14);
-    ctx.fillStyle = 'rgba(17, 24, 39, 0.88)';
-    ctx.fill();
-    ctx.strokeStyle = '#26344d';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 15px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`Open Lobbies (${lobbies.length})`, panelX + 20, y + 28);
-
-    drawButton(panelX + panelW - 102, y + 13, 84, 30, 'Refresh', () => {
-        server.send_packet({ type: 'get_lobbies' });
-    }, {
-        bg: '#162033',
-        hoverBg: '#1e3a5f',
-        font: '600 12px Inter, Segoe UI, sans-serif'
-    });
-
-    // Divider
-    ctx.strokeStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.moveTo(panelX + 16, y + 52);
-    ctx.lineTo(panelX + panelW - 16, y + 52);
-    ctx.stroke();
-
-    if (lobbies.length === 0) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '500 15px Inter, Segoe UI, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('No open lobbies yet. Click "+ Create Lobby" to host a room!', panelX + panelW / 2, y + listH / 2 + 12);
-        return;
+    function mapServerTradeToUI(t) {
+        if (!t) return null;
+        const selfId = server.clientId;
+        const amA = t.aId === selfId;
+        const partnerId = amA ? t.bId : t.aId;
+        const partnerName = amA ? t.bName : t.aName;
+        const offers = t.offers || {};
+        const locked = t.locked || {};
+        return {
+            tradeId: t.tradeId,
+            status: t.status,
+            partnerId,
+            partnerName,
+            myOffer: offers[selfId] || { gold: 0, materials: {}, runes: {} },
+            partnerOffer: offers[partnerId] || { gold: 0, materials: {}, runes: {} },
+            myLocked: Boolean(locked[selfId]),
+            partnerLocked: Boolean(locked[partnerId])
+        };
     }
 
-    const rowH = 58;
-    const maxVisible = Math.max(1, Math.floor((listH - 72) / (rowH + 10)));
-    for (let i = 0; i < Math.min(lobbies.length, maxVisible); i += 1) {
-        const lobby = lobbies[i];
-        const rx = panelX + 18;
-        const ry = y + 66 + i * (rowH + 10);
-        const rw = panelW - 36;
+    function applyServerProfile(newProfile, hp, mana, stamina) {
+        if (newProfile && typeof newProfile === 'object') {
+            profile = newProfile;
+            derivedStats = CE.computeClientStats(profile);
+            combat.player.maxHp = derivedStats.maxHp;
+            combat.player.maxMana = derivedStats.maxMana;
+            combat.player.maxStamina = derivedStats.maxStamina;
+            saveProgressLocally();
+        }
+        if (typeof hp === 'number') combat.player.hp = hp;
+        if (typeof mana === 'number') combat.player.mana = mana;
+        if (typeof stamina === 'number') combat.player.stamina = stamina;
+    }
 
-        drawRoundRect(rx, ry, rw, rowH, 10);
-        ctx.fillStyle = '#111c30';
-        ctx.fill();
-        ctx.strokeStyle = '#26344d';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+    server.on_recieve((json) => {
+        const type = json.type;
 
-        // Code badge
-        drawRoundRect(rx + 12, ry + 13, 66, 32, 7);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
-        ctx.stroke();
+        if (type === 'welcome') {
+            if (json.client?.name && !ui.inputs.name) {
+                ui.inputs.name = json.client.name;
+            }
+            return;
+        }
 
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = '700 14px Consolas, monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(lobby.id, rx + 45, ry + 29);
+        // --- ACCOUNT AUTH ---
+        if (type === 'auth_result') {
+            if (json.mode === 'logout') {
+                account.loggedIn = false;
+                account.username = null;
+                ui.accountStatus = 'Switched to Guest (LocalStorage Auto-Save)';
+                ui.accountStatusColor = '#94a3b8';
+                UI.addToast(ui, 'Logged out — using LocalStorage save.', '#94a3b8', 2.5);
+                return;
+            }
+            if (json.ok) {
+                account.loggedIn = true;
+                account.username = json.username;
+                ui.inputs.name = json.username;
+                if (json.saveData) {
+                    applyServerProfile(json.saveData);
+                }
+                ui.accountStatus = `Signed in as ${json.username} (Cloud Save Active)`;
+                ui.accountStatusColor = '#4ade80';
+                UI.addToast(ui, `Welcome, ${json.username}! Cloud save loaded.`, '#4ade80', 3.0);
+                UI.closeModal(ui);
+            } else {
+                ui.accountStatus = json.message || 'Authentication failed.';
+                ui.accountStatusColor = '#f87171';
+            }
+            return;
+        }
 
-        // Lobby name
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '600 15px Inter, Segoe UI, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(lobby.name, rx + 92, ry + 22);
+        // --- LOBBIES ---
+        if (type === 'lobbies_list') {
+            lobbies = Array.isArray(json.lobbies) ? json.lobbies : [];
+            return;
+        }
+        if (type === 'lobby_joined') {
+            currentLobby = json.lobby;
+            screen = currentLobby.status === 'in_game' ? 'game' : 'lobby';
+            UI.closeModal(ui);
+            return;
+        }
+        if (type === 'lobby_updated') {
+            currentLobby = json.lobby;
+            if (screen === 'game' && currentLobby.status === 'waiting') {
+                screen = 'lobby';
+                ui.activeTrade = null;
+                ui.tradeInvite = null;
+                UI.closeModal(ui);
+            }
+            return;
+        }
+        if (type === 'lobby_left') {
+            currentLobby = null;
+            screen = 'browser';
+            ui.activeTrade = null;
+            ui.tradeInvite = null;
+            UI.closeModal(ui);
+            return;
+        }
+        if (type === 'lobby_error') {
+            UI.addToast(ui, json.message || 'Lobby error', '#f87171', 3.2);
+            return;
+        }
+        if (type === 'game_started') {
+            currentLobby = json.lobby;
+            screen = 'game';
+            if (json.worldSeed) worldSeed = json.worldSeed;
+            UI.closeModal(ui);
+            return;
+        }
 
-        // Status & player count subtitle
-        const statusLabel = lobby.status === 'in_game' ? 'IN GAME' : 'WAITING';
-        ctx.fillStyle = lobby.status === 'in_game' ? '#fbbf24' : '#34d399';
-        ctx.font = '600 12px Consolas, monospace';
-        ctx.fillText(`${statusLabel}  •  ${lobby.playerCount} / ${lobby.maxPlayers} Players`, rx + 92, ry + 41);
+        // --- WORLD & PROFILE SYNC ---
+        if (type === 'world_init') {
+            screen = 'game';
+            if (json.profile) applyServerProfile(json.profile);
+            switchZone(json.zone || 'overworld', json.worldSeed || worldSeed, json.spawn);
+            if (json.snapshot) {
+                CE.applyWorldSnapshot(combat, json.snapshot, server.clientId);
+            }
+            return;
+        }
 
-        // Join button
-        const canJoin = lobby.status === 'waiting' && lobby.playerCount < lobby.maxPlayers;
-        drawButton(rx + rw - 100, ry + 12, 86, 34, canJoin ? 'Join' : (lobby.status === 'in_game' ? 'Playing' : 'Full'), () => {
-            server.send_packet({ type: 'join_lobby', lobbyId: lobby.id });
-        }, {
-            bg: '#38bdf8',
-            hoverBg: '#7dd3fc',
-            border: '#38bdf8',
-            color: '#06121e',
-            disabled: !canJoin
+        if (type === 'zone_changed') {
+            const seedForZone = json.zone === 'overworld' ? (json.worldSeed || worldSeed) : (json.dungeonSeed || worldSeed);
+            switchZone(json.zone, seedForZone, json.spawn);
+            if (json.snapshot) {
+                CE.applyWorldSnapshot(combat, json.snapshot, server.clientId);
+            }
+            if (json.dungeonName) {
+                UI.addToast(ui, `Entered ${json.dungeonName}!`, '#38bdf8', 3.0);
+            }
+            return;
+        }
+
+        if (type === 'world_state') {
+            if (screen !== 'game') return;
+            if (json.zone && json.zone !== currentZone) return;
+            CE.applyWorldSnapshot(combat, json, server.clientId);
+            return;
+        }
+
+        if (type === 'profile_update') {
+            applyServerProfile(json.profile, json.hp, json.mana, json.stamina);
+            return;
+        }
+
+        // --- ZERO-LAG COMBAT & DASH FX ---
+        if (type === 'combat_fx') {
+            if (screen !== 'game') return;
+            CE.applyCombatFx(combat, json, server.clientId);
+            if (json.kind === 'wave_banner' && json.label) {
+                UI.addToast(ui, json.label, '#38bdf8', 3.5);
+            } else if (json.kind === 'boss_victory') {
+                UI.addToast(ui, `Boss Defeated: ${json.bossName || 'Boss'}!`, '#fbbf24', 4.5);
+            } else if (json.kind === 'level_up' && json.playerId === server.clientId) {
+                UI.addToast(ui, `LEVEL UP! Reached Level ${json.level} (+${json.spGained || 1} SP)`, '#fbbf24', 3.5);
+            }
+            return;
+        }
+
+        if (type === 'player_dash_fx') {
+            if (screen !== 'game' || json.playerId === server.clientId) return;
+            CE.spawnDashAfterimage(combat, json.x, json.y, json.angle || 0, json.color || '#38bdf8');
+            CE.spawnParticles(combat, json.x, json.y, 8, {
+                color: '#7dd3fc',
+                speedMin: 50,
+                speedMax: 160,
+                life: 0.28,
+                size: 4
+            });
+            return;
+        }
+
+        // --- TRADING ---
+        if (type === 'trade_request') {
+            ui.tradeInvite = {
+                tradeId: json.tradeId,
+                fromId: json.fromId,
+                fromName: json.fromName
+            };
+            UI.addToast(ui, `${json.fromName} wants to trade!`, '#38bdf8', 4.0);
+            return;
+        }
+        if (type === 'trade_state') {
+            ui.tradeInvite = null;
+            ui.activeTrade = mapServerTradeToUI(json.trade);
+            UI.openModal(ui, 'trade');
+            return;
+        }
+        if (type === 'trade_completed') {
+            ui.activeTrade = null;
+            if (ui.activeModal === 'trade') UI.closeModal(ui);
+            playBuySound();
+            return;
+        }
+        if (type === 'trade_cancelled') {
+            ui.activeTrade = null;
+            ui.tradeInvite = null;
+            if (ui.activeModal === 'trade') UI.closeModal(ui);
+            if (json.reason) UI.addToast(ui, json.reason, '#fbbf24', 2.8);
+            return;
+        }
+
+        // --- TOASTS & CHAT ---
+        if (type === 'toast') {
+            const colors = { info: '#38bdf8', success: '#4ade80', warn: '#fbbf24', error: '#f87171' };
+            UI.addToast(ui, json.text, colors[json.tone] || json.color || '#38bdf8', 3.0);
+            return;
+        }
+
+        if (type === 'chat') {
+            UI.addChatMessage(ui, {
+                senderName: json.senderName,
+                senderColor: json.senderColor,
+                text: json.text,
+                timestamp: json.timestamp
+            });
+            return;
+        }
+
+        if (type === 'system') {
+            UI.addChatMessage(ui, {
+                system: true,
+                text: json.text,
+                timestamp: json.timestamp
+            });
+        }
+    });
+
+    server.connect();
+
+    // =========================================================
+    // RENDER STATE ADAPTERS
+    // =========================================================
+
+    function buildRenderState() {
+        const lp = combat.player;
+        const localRenderPlayer = {
+            id: server.clientId || 'local',
+            name: (account.loggedIn && account.username) || ui.inputs.name || server.clientInfo?.name || 'Adventurer',
+            color: server.clientInfo?.color || '#38bdf8',
+            x: lp.x,
+            y: lp.y,
+            r: lp.r,
+            angle: lp.r,
+            swingAngle: lp.r,
+            swingVel: lp.swingVel,
+            radius: lp.radius,
+            hp: lp.hp,
+            maxHp: lp.maxHp,
+            level: profile.level || 1,
+            activeSlot: lp.activeSlot,
+            activeTool: lp.activeSlot,
+            weapon: profile.weapon,
+            armor: profile.armor,
+            pickaxe: profile.pickaxe,
+            axe: profile.axe,
+            enchantment: profile.enchantment,
+            armorEnchantment: profile.armorEnchantment,
+            weaponRunes: profile.weaponRunes,
+            armorRunes: profile.armorRunes,
+            isDashing: lp.dashTimer > 0,
+            dashTimer: lp.dashTimer,
+            invuln: lp.invulnTimer > 0,
+            invulnTimer: lp.invulnTimer,
+            walkPhase: lp.walkPhase,
+            hitFlash: lp.hitFlash,
+            dead: lp.dead,
+            weaponTrail: combat.weaponTrail
+        };
+
+        const players = [localRenderPlayer];
+        for (const rp of combat.remotePlayers.values()) {
+            players.push(rp);
+        }
+
+        // Enrich static overworld resource nodes with live hit/depleted FX
+        let resourceNodes = null;
+        if (activeWorld.resourceNodes) {
+            resourceNodes = activeWorld.resourceNodes.map((n) => {
+                const fx = combat.nodeFx.get(n.id);
+                const dep = combat.depletedNodes.get(n.id);
+                return {
+                    id: n.id,
+                    type: n.type,
+                    kind: n.kind,
+                    biome: n.biome,
+                    x: n.x,
+                    y: n.y,
+                    r: n.r,
+                    depleted: Boolean(dep),
+                    hp: fx ? fx.hp : undefined,
+                    maxHp: fx ? fx.maxHp : undefined,
+                    hitFlash: fx ? fx.hitFlash : 0,
+                    shake: fx ? fx.shake : 0
+                };
+            });
+        }
+
+        // Enrich dungeon pots with broken flag
+        let pots = null;
+        if (activeWorld.pots) {
+            pots = activeWorld.pots.map((pt) => ({
+                id: pt.id,
+                x: pt.x,
+                y: pt.y,
+                variant: pt.variant,
+                broken: combat.brokenPots.has(pt.id)
+            }));
+        }
+
+        return {
+            localRenderPlayer,
+            renderState: {
+                players,
+                enemies: combat.enemies,
+                projectiles: combat.projectiles,
+                drops: combat.drops,
+                resourceNodes,
+                pots,
+                hazards: activeWorld.hazards || [],
+                particles: combat.particles,
+                shockwaves: combat.shockwaves,
+                lightnings: combat.lightningArcs,
+                floatingTexts: combat.floatingTexts,
+                dashAfterimages: combat.dashAfterimages,
+                worldTime: combat.worldTime
+            }
+        };
+    }
+
+    function buildUIState(localRenderPlayer) {
+        const lobbyPlayers = [];
+        if (currentLobby && Array.isArray(currentLobby.members)) {
+            for (const m of currentLobby.members) {
+                const remote = combat.remotePlayers.get(m.id);
+                lobbyPlayers.push({
+                    id: m.id,
+                    name: m.name,
+                    color: m.color,
+                    level: remote ? remote.level : (m.id === server.clientId ? profile.level : 1),
+                    zone: remote ? remote.zone : (m.id === server.clientId ? currentZone : 'overworld')
+                });
+            }
+        }
+
+        const lp = combat.player;
+        const me = Object.assign({}, profile, {
+            id: server.clientId || 'local',
+            name: localRenderPlayer ? localRenderPlayer.name : (ui.inputs.name || 'Adventurer'),
+            color: localRenderPlayer ? localRenderPlayer.color : '#38bdf8',
+            hp: lp.hp,
+            maxHp: lp.maxHp,
+            mana: lp.mana,
+            maxMana: lp.maxMana,
+            stamina: lp.stamina,
+            maxStamina: lp.maxStamina,
+            expNext: GD.getExpForLevel(profile.level || 1),
+            activeSlot: lp.activeSlot,
+            dashCd: lp.dashCd,
+            dashMaxCd: lp.dashMaxCd || derivedStats.dashCd || GD.WORLD_CONFIG.DASH_COOLDOWN,
+            invulnTimer: lp.invulnTimer,
+            zone: currentZone,
+            biome: currentZone === 'overworld' ? GD.getBiomeAt(lp.x, lp.y) : currentZone,
+            spellCooldowns
         });
+
+        return {
+            connected: server.connected,
+            ping: server.ping,
+            onlineCount: server.clients.length,
+            clientId: server.clientId,
+            lobbies,
+            currentLobby,
+            account,
+            me,
+            players: lobbyPlayers,
+            enemies: combat.enemies,
+            dungeonWave: combat.waveInfo
+        };
     }
-}
 
-// =========================================================
-// SCREEN 2: ACTIVE LOBBY ROOM
-// =========================================================
+    // =========================================================
+    // MAIN 60+ FPS GAME LOOP
+    // =========================================================
 
-function drawLobbyRoom() {
-    drawTopStatusBar();
-    if (!currentLobby) return;
+    let lastTime = performance.now();
+    let elapsedTime = 0;
 
-    const panelW = Math.min(860, width - 40);
-    const panelX = (width - panelW) / 2;
-    const panelY = 88;
-    const panelH = Math.max(320, height - panelY - 54);
+    function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        elapsedTime += dt;
 
-    drawRoundRect(panelX, panelY, panelW, panelH, 14);
-    ctx.fillStyle = 'rgba(17, 24, 39, 0.9)';
-    ctx.fill();
-    ctx.strokeStyle = '#26344d';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+        UI.updateUI(ui, dt, keys);
 
-    // Header row inside lobby panel
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 20px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(currentLobby.name, panelX + 24, panelY + 36);
+        for (let i = 0; i < 4; i += 1) {
+            if (spellCooldowns[i] > 0) spellCooldowns[i] = Math.max(0, spellCooldowns[i] - dt);
+        }
+        if (consumableCooldown > 0) consumableCooldown = Math.max(0, consumableCooldown - dt);
 
-    // Room Code Pill
-    const codeBoxX = panelX + panelW - 246;
-    drawRoundRect(codeBoxX, panelY + 18, 124, 36, 9);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.stroke();
+        if (screen === 'game') {
+            // Convert screen mouse to world coordinates
+            const mouseWorldX = camera.x + (mouse.x - width / 2) / camera.zoom;
+            const mouseWorldY = camera.y + (mouse.y - height / 2) / camera.zoom;
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '700 14px Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`CODE: ${currentLobby.id}`, codeBoxX + 62, panelY + 36);
+            const inputObj = {
+                keys,
+                up: Boolean(keys['w'] || keys['arrowup']),
+                down: Boolean(keys['s'] || keys['arrowdown']),
+                left: Boolean(keys['a'] || keys['arrowleft']),
+                right: Boolean(keys['d'] || keys['arrowright']),
+                dashJustPressed,
+                mouseDown: mouse.down,
+                mouseJustPressed: mouse.justPressed,
+                mouseWorldX,
+                mouseWorldY,
+                activeSlot: combat.player.activeSlot,
+                uiBlocking: Boolean(ui.activeModal || ui.chatOpen || UI.isPointerOverUI(ui, mouse.x, mouse.y))
+            };
 
-    // Leave button
-    drawButton(panelX + panelW - 110, panelY + 18, 88, 36, '← Leave', () => {
-        server.send_packet({ type: 'leave_lobby' });
-    }, {
-        bg: '#1e293b',
-        hoverBg: '#7f1d1d',
-        hoverBorder: '#ef4444',
-        font: '600 13px Inter, Segoe UI, sans-serif'
-    });
+            CE.updateLocalPlayer(combat, inputObj, dt, activeWorld, profile, derivedStats, server);
+            CE.stepVisuals(combat, dt);
 
-    // Divider
-    ctx.strokeStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.moveTo(panelX + 20, panelY + 70);
-    ctx.lineTo(panelX + panelW - 20, panelY + 70);
-    ctx.stroke();
+            // Smooth camera follow + micro screen shake
+            const camLerp = 1 - Math.exp(-10 * dt);
+            camera.x += (combat.player.x - camera.x) * camLerp;
+            camera.y += (combat.player.y - camera.y) * camLerp;
+            camera.shakeX = combat.screenShake.x;
+            camera.shakeY = combat.screenShake.y;
 
-    // Player Cards Grid (2 columns)
-    const cols = panelW >= 620 ? 2 : 1;
-    const gap = 14;
-    const gridX = panelX + 24;
-    const gridY = panelY + 90;
-    const cardW = (panelW - 48 - gap * (cols - 1)) / cols;
-    const cardH = 66;
-    const slots = Math.min(currentLobby.maxPlayers, 8);
+            // Periodic client localStorage auto-save
+            localAutosaveTimer += dt;
+            if (localAutosaveTimer >= 15) {
+                localAutosaveTimer = 0;
+                saveProgressLocally();
+            }
 
-    for (let i = 0; i < slots; i += 1) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const cx = gridX + col * (cardW + gap);
-        const cy = gridY + row * (cardH + gap);
-        const member = currentLobby.members[i];
-
-        if (member) {
-            const isSelf = member.id === server.clientId;
-            drawRoundRect(cx, cy, cardW, cardH, 11);
-            ctx.fillStyle = isSelf ? '#16253d' : '#111c30';
-            ctx.fill();
-            ctx.strokeStyle = member.ready ? '#22c55e' : (isSelf ? '#38bdf8' : '#26344d');
-            ctx.lineWidth = member.ready || isSelf ? 1.8 : 1.2;
-            ctx.stroke();
-
-            // Avatar circle
-            ctx.beginPath();
-            ctx.arc(cx + 32, cy + cardH / 2, 18, 0, Math.PI * 2);
-            ctx.fillStyle = member.color || '#38bdf8';
-            ctx.fill();
-
-            ctx.fillStyle = '#07101f';
-            ctx.font = '700 15px Inter, Segoe UI, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText((member.name || '?')[0].toUpperCase(), cx + 32, cy + cardH / 2 + 1);
-
-            // Name & badges
-            ctx.fillStyle = '#f8fafc';
-            ctx.font = '600 15px Inter, Segoe UI, sans-serif';
-            ctx.textAlign = 'left';
-            const tag = `${member.name}${isSelf ? ' (you)' : ''}`;
-            ctx.fillText(tag, cx + 62, cy + 24);
-
-            // Subline: Host star + live ping
-            ctx.fillStyle = member.isHost ? '#fbbf24' : '#94a3b8';
-            ctx.font = '600 12px Consolas, monospace';
-            const roleStr = member.isHost ? '★ HOST' : 'PLAYER';
-            const pingStr = member.ping > 0 ? `${member.ping} ms` : '-- ms';
-            ctx.fillText(`${roleStr}  •  ${pingStr}`, cx + 62, cy + 44);
-
-            // Ready pill
-            const pillW = 86;
-            const pillX = cx + cardW - pillW - 14;
-            const pillY = cy + (cardH - 26) / 2;
-            drawRoundRect(pillX, pillY, pillW, 26, 999);
-            ctx.fillStyle = member.ready ? 'rgba(34, 197, 94, 0.18)' : 'rgba(148, 163, 184, 0.1)';
-            ctx.fill();
-            ctx.strokeStyle = member.ready ? '#22c55e' : '#334155';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-
-            ctx.fillStyle = member.ready ? '#4ade80' : '#94a3b8';
-            ctx.font = '700 11px Consolas, monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText(member.ready ? 'READY ✓' : 'WAITING', pillX + pillW / 2, pillY + 13.5);
+            const { localRenderPlayer, renderState } = buildRenderState();
+            WR.renderWorld(ctx, width, height, camera, renderState, activeWorld, localRenderPlayer, profile, elapsedTime);
+            WR.drawMinimap(ctx, width, height, renderState, activeWorld, localRenderPlayer);
+            UI.drawHUD(ctx, width, height, ui, buildUIState(localRenderPlayer));
         } else {
-            // Empty slot
-            drawRoundRect(cx, cy, cardW, cardH, 11);
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-            ctx.fill();
-            ctx.save();
-            ctx.setLineDash([6, 6]);
-            ctx.strokeStyle = 'rgba(71, 85, 105, 0.5)';
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-            ctx.restore();
-
-            ctx.fillStyle = '#475569';
-            ctx.font = '500 13px Inter, Segoe UI, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('Open Slot', cx + cardW / 2, cy + cardH / 2);
+            const uiStateObj = buildUIState(null);
+            UI.drawBackground(ctx, width, height, ui);
+            if (screen === 'browser') {
+                UI.drawLobbyBrowser(ctx, width, height, ui, uiStateObj);
+            } else {
+                UI.drawLobbyRoom(ctx, width, height, ui, uiStateObj);
+            }
         }
+
+        // Clear one-shot edge triggers
+        mouse.justPressed = false;
+        dashJustPressed = false;
+
+        canvas.style.cursor = UI.getCursor(ui);
+
+        requestAnimationFrame(loop);
     }
-
-    // Bottom footer actions inside lobby panel
-    const footerY = panelY + panelH - 64;
-    const me = currentLobby.members.find((m) => m.id === server.clientId);
-    const amHost = currentLobby.hostId === server.clientId;
-    const readyCount = currentLobby.members.filter((m) => m.ready).length;
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 13px Consolas, monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`Ready: ${readyCount} / ${currentLobby.members.length}`, panelX + 24, footerY + 22);
-
-    // Ready toggle button
-    const readyBtnW = 140;
-    const startBtnW = 156;
-    const readyBtnX = amHost ? (panelX + panelW - 24 - startBtnW - 12 - readyBtnW) : (panelX + panelW - 24 - readyBtnW);
-
-    drawButton(readyBtnX, footerY + 2, readyBtnW, 40, me?.ready ? 'Unready' : 'Ready Up', () => {
-        server.send_packet({ type: 'toggle_ready' });
-    }, {
-        bg: me?.ready ? '#1e293b' : '#0ea5e9',
-        hoverBg: me?.ready ? '#334155' : '#38bdf8',
-        border: me?.ready ? '#475569' : '#38bdf8',
-        color: me?.ready ? '#e2e8f0' : '#06121e'
-    });
-
-    if (amHost) {
-        drawButton(panelX + panelW - 24 - startBtnW, footerY + 2, startBtnW, 40, '▶ Start Game', () => {
-            server.send_packet({ type: 'start_game' });
-        }, {
-            bg: '#22c55e',
-            hoverBg: '#4ade80',
-            border: '#22c55e',
-            hoverBorder: '#86efac',
-            color: '#052e16'
-        });
-    }
-}
-
-// =========================================================
-// SCREEN 3: IN-GAME CANVAS (BUILD YOUR GAME HERE!)
-// =========================================================
-
-function updateGame(dt) {
-    // Put your multiplayer game update logic here!
-}
-
-function drawGame(ctx, width, height) {
-    // Put your game graphics here!
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 28px Inter, Segoe UI, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Game Started!', width / 2, height / 2 - 20);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '500 15px Inter, Segoe UI, sans-serif';
-    ctx.fillText(
-        `Room ${currentLobby?.id || '--'} • ${currentLobby?.members.length || 0} players • Add your graphics in drawGame()`,
-        width / 2,
-        height / 2 + 16
-    );
-
-    // Top-left minimal HUD
-    ctx.fillStyle = '#34d399';
-    ctx.font = '600 13px Consolas, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`Room: ${currentLobby?.id || '--'} | Ping: ${server.ping || '--'} ms`, 16, 26);
-
-    // Top-right Back to Lobby button
-    drawButton(width - 156, 14, 140, 34, '← Back to Lobby', () => {
-        server.send_packet({ type: 'return_to_lobby' });
-    }, {
-        bg: '#162033',
-        hoverBg: '#1e3a5f',
-        font: '600 12px Inter, Segoe UI, sans-serif'
-    });
-}
-
-// =========================================================
-// MAIN LOOP
-// =========================================================
-
-function drawToast() {
-    if (toast.timer <= 0 || !toast.text) return;
-    const alpha = Math.min(1, toast.timer * 2);
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.font = '600 13px Inter, Segoe UI, sans-serif';
-    const tw = Math.min(width - 40, ctx.measureText(toast.text).width + 36);
-    const tx = (width - tw) / 2;
-    const ty = height - 46;
-
-    drawRoundRect(tx, ty, tw, 34, 999);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
-    ctx.fill();
-    ctx.strokeStyle = toast.color;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = toast.color;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(toast.text, width / 2, ty + 17.5);
-    ctx.restore();
-}
-
-let lastTime = performance.now();
-
-function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    animTime += dt;
-
-    if (toast.timer > 0) {
-        toast.timer = Math.max(0, toast.timer - dt);
-    }
-
-    if (screen === 'game') {
-        updateGame(dt);
-    }
-
-    // Reset per-frame interactive hitboxes
-    uiButtons = [];
-    uiInputs = [];
-
-    drawBackground();
-
-    if (screen === 'browser') {
-        drawLobbyBrowser();
-    } else if (screen === 'lobby') {
-        drawLobbyRoom();
-    } else {
-        drawGame(ctx, width, height);
-    }
-
-    drawToast();
-
-    // Update pointer cursor on hover
-    let overInteractive = false;
-    for (const btn of uiButtons) {
-        if (!btn.disabled && isPointInRect(mouse.x, mouse.y, btn)) {
-            overInteractive = true;
-            break;
-        }
-    }
-    let overInput = false;
-    for (const inp of uiInputs) {
-        if (isPointInRect(mouse.x, mouse.y, inp)) {
-            overInput = true;
-            break;
-        }
-    }
-    canvas.style.cursor = overInput ? 'text' : (overInteractive ? 'pointer' : 'default');
 
     requestAnimationFrame(loop);
-}
-
-requestAnimationFrame(loop);
+})();
