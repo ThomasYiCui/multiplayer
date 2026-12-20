@@ -1,0 +1,12 @@
+# Dependencies
+node_modules/
+server/node_modules/
+
+# Local secrets (Render Deploy Hook URL, etc.)
+.env
+.env.local
+
+# Editor workspace files
+*.code-workspace
+.DS_Store
+Thumbs.db
