@@ -26,16 +26,16 @@ var NODE_PALETTES = {
     "Pine Tree":      { category: "tree", trunk: [90, 56, 32],  leaves: [44, 118, 108], leavesBack: [205, 224, 232], chip: [90, 56, 32],  leafChip: [205, 224, 232] },
     "Elf Tree":       { category: "tree", trunk: [72, 48, 34],  leaves: [24, 152, 92],  leavesBack: [14, 106, 66],  chip: [72, 48, 34],  leafChip: [24, 152, 92] },
     "Charred Tree":   { category: "tree", trunk: [50, 40, 38],  leaves: [195, 68, 20],  leavesBack: [122, 36, 16],  chip: [50, 40, 38],  leafChip: [215, 86, 24] },
-    "Stone Rock":     { category: "rock", rock: [125, 125, 130], ore: null,             chip: [125, 125, 130] },
-    "Sandstone Rock": { category: "rock", rock: [178, 140, 84],  ore: null,             chip: [178, 140, 84] },
-    "Frost Rock":     { category: "rock", rock: [152, 178, 198], ore: null,             chip: [152, 178, 198] },
-    "Obsidian Rock":  { category: "rock", rock: [58, 48, 66],    ore: null,             chip: [58, 48, 66] },
-    "Copper Ore":     { category: "ore",  rock: [122, 124, 130], ore: [214, 114, 52],   chip: [214, 114, 52] },
-    "Coal Ore":       { category: "ore",  rock: [118, 114, 108], ore: [38, 38, 44],     chip: [42, 42, 48] },
-    "Iron Ore":       { category: "ore",  rock: [144, 124, 96],  ore: [188, 196, 206],  chip: [188, 196, 206] },
-    "Frostium Ore":   { category: "ore",  rock: [132, 160, 184], ore: [84, 198, 248],   chip: [84, 198, 248] },
-    "Mythril Ore":    { category: "ore",  rock: [92, 120, 110],  ore: [48, 214, 152],   chip: [48, 214, 152] },
-    "Magma Ore":      { category: "ore",  rock: [62, 46, 52],    ore: [244, 82, 24],    chip: [244, 82, 24] }
+    "Stone Rock":     { category: "rock", rock: [130, 130, 136], rockDark: [104, 104, 110], ore: null,             chip: [125, 125, 130] },
+    "Sandstone Rock": { category: "rock", rock: [182, 144, 86],  rockDark: [152, 116, 64],  ore: null,             chip: [178, 140, 84] },
+    "Frost Rock":     { category: "rock", rock: [156, 182, 202], rockDark: [126, 154, 176], ore: null,             chip: [152, 178, 198] },
+    "Obsidian Rock":  { category: "rock", rock: [64, 52, 74],    rockDark: [44, 34, 52],    ore: null,             chip: [58, 48, 66] },
+    "Copper Ore":     { category: "ore",  rock: [126, 128, 134], rockDark: [98, 100, 106],  ore: [214, 114, 52],   chip: [214, 114, 52] },
+    "Coal Ore":       { category: "ore",  rock: [120, 116, 110], rockDark: [94, 90, 84],    ore: [38, 38, 44],     chip: [42, 42, 48] },
+    "Iron Ore":       { category: "ore",  rock: [146, 126, 98],  rockDark: [118, 98, 74],   ore: [188, 196, 206],  chip: [188, 196, 206] },
+    "Frostium Ore":   { category: "ore",  rock: [136, 164, 188], rockDark: [108, 136, 160], ore: [84, 198, 248],   chip: [84, 198, 248] },
+    "Mythril Ore":    { category: "ore",  rock: [96, 124, 114],  rockDark: [72, 98, 88],    ore: [48, 214, 152],   chip: [48, 214, 152] },
+    "Magma Ore":      { category: "ore",  rock: [66, 48, 54],    rockDark: [46, 32, 38],    ore: [244, 82, 24],    chip: [244, 82, 24] }
 };
 
 // ---------------------------------------------------------
@@ -525,8 +525,103 @@ function spawnDroppedItems(x, y, itemName, qty, collectable) {
 }
 
 // ---------------------------------------------------------
-// 5. WORLD NODES — TREES WITH BRANCHES, SIMPLE ROCKS & ORES
+// 5. WORLD NODES — ROTATED LEAF TREES, MULTI-SQUARE ROCKS & ORES
+//    WITH PER-SQUARE INDEPENDENT POP SHAKE ON HIT
 // ---------------------------------------------------------
+
+function drawRotatedBox(cx, cy, w, h, angle, col, alpha, borderW, flashAlpha) {
+    var b = borderW !== undefined ? borderW : 3;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (angle) ctx.rotate(angle);
+    fill(0, 0, 0, alpha);
+    ctx.fillRect(-w / 2 - b, -h / 2 - b, w + b * 2, h + b * 2);
+    fill(col[0], col[1], col[2], alpha);
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    if (flashAlpha && flashAlpha > 0) {
+        fill(255, 255, 255, flashAlpha * alpha);
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+    }
+    ctx.restore();
+}
+
+function buildWorldNodeParts(category, size, seed, hasOre) {
+    var rng = createSeededRng(Math.floor((seed || 1) * 9973) + 17);
+    var parts = [];
+    if (category === "tree") {
+        // 8 organic slightly-rotated square canopy clusters (back layer first, then lush crown)
+        var specs = [
+            { x: -1.55, y: 0.05,  w: 1.55, h: 1.25, layer: "back", wind: 0.85, baseRot: -0.22 },
+            { x:  1.50, y: 0.08,  w: 1.55, h: 1.25, layer: "back", wind: 0.85, baseRot:  0.20 },
+            { x:  0.00, y: 0.15,  w: 1.85, h: 1.20, layer: "back", wind: 0.80, baseRot:  0.05 },
+            { x: -1.40, y: -0.58, w: 1.48, h: 1.28, layer: "main", wind: 1.00, baseRot: -0.17 },
+            { x:  1.38, y: -0.52, w: 1.48, h: 1.28, layer: "main", wind: 1.00, baseRot:  0.18 },
+            { x:  0.00, y: -0.78, w: 2.25, h: 1.65, layer: "main", wind: 1.05, baseRot: -0.06 },
+            { x: -0.72, y: -1.52, w: 1.45, h: 1.22, layer: "main", wind: 1.20, baseRot: -0.14 },
+            { x:  0.65, y: -1.58, w: 1.50, h: 1.25, layer: "main", wind: 1.25, baseRot:  0.15 }
+        ];
+        for (var i = 0; i < specs.length; i++) {
+            var sp = specs[i];
+            parts.push({
+                x: (sp.x + (rng() - 0.5) * 0.16) * size,
+                y: (sp.y + (rng() - 0.5) * 0.14) * size,
+                w: (sp.w + (rng() - 0.5) * 0.14) * size,
+                h: (sp.h + (rng() - 0.5) * 0.14) * size,
+                baseRot: sp.baseRot + (rng() - 0.5) * 0.14,
+                layer: sp.layer,
+                wind: sp.wind,
+                ox: 0, oy: 0, rot: 0, vx: 0, vy: 0, vrot: 0
+            });
+        }
+    } else {
+        // Multi-square geometric boulder: 7 overlapping rotated stone squares!
+        var rockSpecs = [
+            { x: -0.62, y:  0.14, w: 1.05, h: 0.85, dark: true,  rot: -0.16 },
+            { x:  0.64, y:  0.16, w: 1.02, h: 0.82, dark: true,  rot:  0.18 },
+            { x:  0.02, y:  0.22, w: 1.25, h: 0.88, dark: false, rot:  0.04 },
+            { x: -0.52, y: -0.34, w: 0.96, h: 0.84, dark: false, rot: -0.22 },
+            { x:  0.50, y: -0.32, w: 0.94, h: 0.82, dark: false, rot:  0.21 },
+            { x: -0.06, y: -0.64, w: 1.06, h: 0.78, dark: true,  rot: -0.09 },
+            { x:  0.12, y: -0.22, w: 0.92, h: 0.84, dark: false, rot:  0.11 }
+        ];
+        for (var i = 0; i < rockSpecs.length; i++) {
+            var rs = rockSpecs[i];
+            parts.push({
+                kind: "rock",
+                dark: rs.dark,
+                x: (rs.x + (rng() - 0.5) * 0.12) * size,
+                y: (rs.y + (rng() - 0.5) * 0.10) * size,
+                w: (rs.w + (rng() - 0.5) * 0.12) * size,
+                h: (rs.h + (rng() - 0.5) * 0.12) * size,
+                baseRot: rs.rot + (rng() - 0.5) * 0.14,
+                ox: 0, oy: 0, rot: 0, vx: 0, vy: 0, vrot: 0
+            });
+        }
+        // Angled ore crystal squares embedded across the rock faces
+        if (hasOre) {
+            var oreSpecs = [
+                { x: -0.58, y: -0.22, s: 0.42, rot: -0.28 },
+                { x:  0.22, y: -0.68, s: 0.38, rot:  0.24 },
+                { x:  0.54, y: -0.10, s: 0.44, rot:  0.32 },
+                { x: -0.16, y:  0.16, s: 0.40, rot: -0.18 },
+                { x:  0.14, y: -0.20, s: 0.36, rot:  0.15 }
+            ];
+            for (var i = 0; i < oreSpecs.length; i++) {
+                var os = oreSpecs[i];
+                parts.push({
+                    kind: "ore",
+                    x: (os.x + (rng() - 0.5) * 0.10) * size,
+                    y: (os.y + (rng() - 0.5) * 0.10) * size,
+                    w: (os.s + (rng() - 0.5) * 0.06) * size,
+                    h: (os.s + (rng() - 0.5) * 0.06) * size,
+                    baseRot: os.rot + (rng() - 0.5) * 0.22,
+                    ox: 0, oy: 0, rot: 0, vx: 0, vy: 0, vrot: 0
+                });
+            }
+        }
+    }
+    return parts;
+}
 
 function WorldNode(data) {
     this.id = data.id;
@@ -547,7 +642,24 @@ function WorldNode(data) {
     this.invulnUntil = 0;
     this.alpha = 1;
     this._lastLocalHitAt = 0;
+    var pal = NODE_PALETTES[this.kind];
+    this.parts = buildWorldNodeParts(this.category, this.size, this.seed, Boolean(pal && pal.ore));
 }
+
+WorldNode.prototype.triggerHitPop = function(intensity) {
+    var power = intensity || 1;
+    this.hitFlash = 8;
+    this.shake = 8 * power;
+    if (!this.parts) return;
+    for (var i = 0; i < this.parts.length; i++) {
+        var pt = this.parts[i];
+        var ang = Math.atan2(pt.y, pt.x) + (Math.random() - 0.5) * 1.4;
+        var kick = (2.4 + Math.random() * 3.8) * power;
+        pt.vx += Math.cos(ang) * kick;
+        pt.vy += Math.sin(ang) * kick - (1.0 + Math.random() * 1.6) * power;
+        pt.vrot += (Math.random() - 0.5) * 0.28 * power;
+    }
+};
 
 WorldNode.prototype.isVisible = function() {
     if (this.depleted) return false;
@@ -563,12 +675,35 @@ WorldNode.prototype.updateVisual = function() {
             this.depleted = false;
             this.hp = this.maxHp;
             this.respawnAt = 0;
-            this.shake = 6;
+            this.triggerHitPop(0.75);
         }
         return;
     }
     if (this.hitFlash > 0) this.hitFlash -= 1;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - 0.55);
+
+    // Update each individual square's spring-pop shake independently!
+    if (this.parts) {
+        var dtScale = typeof frameDt === "number" ? Math.min(2.5, frameDt * 100) : 1;
+        for (var i = 0; i < this.parts.length; i++) {
+            var pt = this.parts[i];
+            if (Math.abs(pt.ox) > 0.01 || Math.abs(pt.oy) > 0.01 || Math.abs(pt.vx) > 0.01 || Math.abs(pt.vy) > 0.01 || Math.abs(pt.rot) > 0.001 || Math.abs(pt.vrot) > 0.001) {
+                pt.vx += (-pt.ox * 0.24) * dtScale;
+                pt.vy += (-pt.oy * 0.24) * dtScale;
+                pt.vrot += (-pt.rot * 0.26) * dtScale;
+                var damp = Math.pow(0.76, dtScale);
+                pt.vx *= damp;
+                pt.vy *= damp;
+                pt.vrot *= damp;
+                pt.ox += pt.vx * dtScale;
+                pt.oy += pt.vy * dtScale;
+                pt.rot += pt.vrot * dtScale;
+            } else {
+                pt.ox = 0; pt.oy = 0; pt.rot = 0;
+                pt.vx = 0; pt.vy = 0; pt.vrot = 0;
+            }
+        }
+    }
 
     var behind = false;
     if (typeof player !== "undefined" && player) {
@@ -621,20 +756,20 @@ function drawBranch(x1, y1, x2, y2, thickness, col, alpha) {
 WorldNode.prototype.drawBase = function() {
     if (!this.isVisible()) return;
     var pal = NODE_PALETTES[this.kind] || NODE_PALETTES["Stone Rock"];
-    var shakeX = this.shake > 0 ? Math.sin(this.shake * 2.6) * this.shake * 0.65 : 0;
+    var shakeX = this.shake > 0 ? Math.sin(this.shake * 2.8) * this.shake * 0.5 : 0;
     var sx = this.x - cam.x + shakeX;
     var sy = this.y - cam.y;
     var s = this.size;
 
     if (this.category === "tree") {
-        // Simple ground shadow
-        fill(0, 0, 0, 0.2);
-        ellipse(sx, sy + 5, s * 1.4, s * 0.5, 0);
+        // Standardized soft ground shadow
+        fill(0, 0, 0, 0.22);
+        ellipse(sx, sy + 5, s * 1.45, s * 0.52, 0);
 
         var tw = s * 0.85;
         var th = s * 2.75;
 
-        // Angled branches reaching outward into left, right & upper canopy!
+        // Angled branches reaching outward into left, right & upper canopy
         drawBranch(sx - tw * 0.25, sy - th * 0.58, sx - s * 1.65, sy - th * 0.92, s * 0.34, pal.trunk, 1);
         drawBranch(sx - s * 0.95,  sy - th * 0.75, sx - s * 1.25, sy - th * 1.18, s * 0.24, pal.trunk, 1);
         drawBranch(sx + tw * 0.25, sy - th * 0.52, sx + s * 1.6,  sy - th * 0.88, s * 0.34, pal.trunk, 1);
@@ -642,7 +777,7 @@ WorldNode.prototype.drawBase = function() {
         drawBranch(sx - tw * 0.15, sy - th * 0.85, sx - s * 0.75, sy - th * 1.32, s * 0.28, pal.trunk, 1);
         drawBranch(sx + tw * 0.15, sy - th * 0.85, sx + s * 0.7,  sy - th * 1.3,  s * 0.28, pal.trunk, 1);
 
-        // Clean flat blocky trunk + roots (no fancy shading!)
+        // Clean flat blocky trunk + roots
         fill(0, 0, 0);
         rect(sx - tw / 2 - 3, sy - th - 3, tw + 6, th + 6);
         rect(sx - tw * 0.85 - 3, sy - s * 0.32 - 3, tw * 1.7 + 6, s * 0.38 + 6);
@@ -651,7 +786,7 @@ WorldNode.prototype.drawBase = function() {
         rect(sx - tw / 2, sy - th, tw, th);
 
         if (this.hitFlash > 0) {
-            fill(255, 255, 255, 0.55);
+            fill(255, 255, 255, 0.5);
             rect(sx - tw / 2, sy - th, tw, th);
         }
         return;
@@ -662,12 +797,11 @@ WorldNode.prototype.drawBase = function() {
     }
 };
 
-// Pass 2 (AFTER players): cohesive gently swaying square canopy + behind-player rocks
+// Pass 2 (AFTER players): rotated swaying leaf squares (each popping independently on hit!) + behind-player rocks
 WorldNode.prototype.drawCanopy = function() {
     if (!this.isVisible()) return;
     var pal = NODE_PALETTES[this.kind] || NODE_PALETTES["Stone Rock"];
-    var shakeX = this.shake > 0 ? Math.sin(this.shake * 2.6) * this.shake * 0.75 : 0;
-    var sx = this.x - cam.x + shakeX;
+    var sx = this.x - cam.x;
     var sy = this.y - cam.y;
     var s = this.size;
 
@@ -675,78 +809,60 @@ WorldNode.prototype.drawCanopy = function() {
         if (typeof player !== "undefined" && player && player.y < this.y) {
             this.drawRockOrOre(sx, sy, s, pal, this.alpha);
         }
-        this.drawHealthBar(sx, sy + s * 0.9, s * 1.8);
+        this.drawHealthBar(sx, sy + s * 0.95, s * 1.8);
         return;
     }
 
-    // Smooth, natural unified breeze sway (same phase across the canopy, slight height factor)
-    var wind = Math.sin(Date.now() * 0.0014 + this.seed * 0.15) * 2.4;
+    var wind = Math.sin(Date.now() * 0.0014 + this.seed * 0.15) * 2.6;
     var a = this.alpha;
-    var cy = sy - s * 2.85;
+    var cy = sy - s * 2.95;
+    var flashA = this.hitFlash > 0 ? 0.35 : 0;
 
-    function flatLeaf(bx, by, bw, bh, col) {
-        fill(0, 0, 0, a);
-        rect(bx - 3, by - 3, bw + 6, bh + 6);
-        fill(col[0], col[1], col[2], a);
-        rect(bx, by, bw, bh);
+    // Draw back-layer rotated leaf squares first, then main upper canopy squares
+    if (this.parts) {
+        for (var i = 0; i < this.parts.length; i++) {
+            var pt = this.parts[i];
+            var col = pt.layer === "back" ? pal.leavesBack : pal.leaves;
+            var px = sx + pt.x + wind * pt.wind + pt.ox;
+            var py = cy + pt.y + pt.oy;
+            var ang = pt.baseRot + wind * 0.015 * pt.wind + pt.rot;
+            drawRotatedBox(px, py, pt.w, pt.h, ang, col, a, 3, flashA);
+        }
     }
-
-    // Simple 2-color flat blocky crown (lower/outer layer + main/upper squares, crisp black borders)
-    flatLeaf(sx - s * 2.45 + wind * 0.85, cy - s * 0.55, s * 1.8, s * 1.25, pal.leavesBack);
-    flatLeaf(sx + s * 0.65 + wind * 0.85, cy - s * 0.5,  s * 1.8, s * 1.25, pal.leavesBack);
-    flatLeaf(sx - s * 1.45 + wind * 1.0,  cy - s * 1.55, s * 2.9, s * 1.75, pal.leaves);
-    flatLeaf(sx - s * 2.05 + wind * 1.0,  cy - s * 1.05, s * 1.5, s * 1.15, pal.leaves);
-    flatLeaf(sx + s * 0.55 + wind * 1.0,  cy - s * 1.0,  s * 1.5, s * 1.15, pal.leaves);
-    flatLeaf(sx - s * 1.05 + wind * 1.25, cy - s * 2.35, s * 2.1, s * 1.3,  pal.leaves);
 
     // Subtle upper twig forks peeking cleanly at base of canopy
-    drawBranch(sx - s * 0.3, cy + s * 0.55, sx - s * 1.25, cy + s * 0.05, s * 0.24, pal.trunk, a);
-    drawBranch(sx + s * 0.3, cy + s * 0.55, sx + s * 1.2,  cy + s * 0.08, s * 0.24, pal.trunk, a);
-
-    if (this.hitFlash > 0) {
-        fill(255, 255, 255, 0.38 * a);
-        rect(sx - s * 2.2 + wind, cy - s * 2.3, s * 4.4, s * 2.8);
-    }
+    drawBranch(sx - s * 0.3, cy + s * 0.52, sx - s * 1.15, cy + s * 0.08, s * 0.22, pal.trunk, a);
+    drawBranch(sx + s * 0.3, cy + s * 0.52, sx + s * 1.12, cy + s * 0.10, s * 0.22, pal.trunk, a);
 
     this.drawHealthBar(sx, sy + s * 0.85, s * 2.0);
 };
 
-// Simple flat geometric boulder + square ore chunks (Adventure Game 1.0 style, no fancy shading)
+// Multi-square geometric boulder + rotated ore crystal chunks (each shakes independently on hit!)
 WorldNode.prototype.drawRockOrOre = function(sx, sy, s, pal, a) {
-    fill(0, 0, 0, 0.2 * a);
-    ellipse(sx, sy + s * 0.45, s * 1.15, s * 0.42, 0);
+    fill(0, 0, 0, 0.22 * a);
+    ellipse(sx, sy + s * 0.48, s * 1.25, s * 0.46, 0);
 
-    // Flat 2-block rock silhouette with crisp black borders
-    fill(0, 0, 0, a);
-    rect(sx - s - 3, sy - s * 0.62 - 3, s * 2 + 6, s * 1.22 + 6);
-    rect(sx - s * 0.68 - 3, sy - s * 1.05 - 3, s * 1.36 + 6, s * 0.7 + 6);
+    var flashA = this.hitFlash > 0 ? 0.48 : 0;
+    var darkCol = pal.rockDark || pal.rock;
 
-    fill(pal.rock[0], pal.rock[1], pal.rock[2], a);
-    rect(sx - s, sy - s * 0.62, s * 2, s * 1.22);
-    rect(sx - s * 0.68, sy - s * 1.05, s * 1.36, s * 0.7);
-
-    // Flat square ore chunks with black borders
-    if (pal.ore) {
-        var chunks = [
-            [-0.6, -0.48, 0.42],
-            [0.18, -0.82, 0.38],
-            [0.32, -0.08, 0.42],
-            [-0.2,  0.04, 0.36]
-        ];
-        for (var i = 0; i < chunks.length; i++) {
-            var cx = sx + chunks[i][0] * s;
-            var cy = sy + chunks[i][1] * s;
-            var cw = chunks[i][2] * s;
-            fill(0, 0, 0, a);
-            rect(cx - 2, cy - 2, cw + 4, cw + 4);
-            fill(pal.ore[0], pal.ore[1], pal.ore[2], a);
-            rect(cx, cy, cw, cw);
+    if (this.parts) {
+        for (var i = 0; i < this.parts.length; i++) {
+            var pt = this.parts[i];
+            var col = pt.kind === "ore" ? pal.ore : (pt.dark ? darkCol : pal.rock);
+            if (!col) continue;
+            var border = pt.kind === "ore" ? 2.5 : 3;
+            drawRotatedBox(
+                sx + pt.x + pt.ox,
+                sy + pt.y + pt.oy,
+                pt.w,
+                pt.h,
+                pt.baseRot + pt.rot,
+                col,
+                a,
+                border,
+                flashA
+            );
         }
-    }
-
-    if (this.hitFlash > 0) {
-        fill(255, 255, 255, 0.5 * a);
-        rect(sx - s, sy - s * 1.02, s * 2, s * 1.62);
     }
 };
 

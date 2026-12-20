@@ -605,6 +605,8 @@ Player.prototype.draw = function() {
     }
 
     var bodyAlpha = this.invulnFrames > 0 ? 0.65 : 1;
+    fill(0, 0, 0, 0.22 * bodyAlpha);
+    ellipse(this.x - cam.x, this.y - cam.y + 15, 22, 9, 0);
     fill(0, 0, 0, bodyAlpha);
     ellipse(this.x - cam.x, this.y - cam.y, 23, 23, 0);
     fill(255, 200, 155, bodyAlpha);
@@ -634,7 +636,7 @@ Player.prototype.draw = function() {
     var healMult = skillB ? skillB.healBoostMult : 1;
     button(20, canvas.height - 215, 55, 55, [100, 100, 100], function() {
         if(manaPotionT1 > 0 && !uiOpen) {
-            player.mana += (player.maxMana / 10) * healMult;
+            player.mana += (player.maxMana * 0.25) * healMult;
             manaPotionT1 -= 1;
             player.mana = constrain(player.mana, -1, player.maxMana);
             itemCoolDown = 100;
@@ -642,7 +644,7 @@ Player.prototype.draw = function() {
     }, [manaPotionT1 + " [M]", 20])
     button(90, canvas.height - 215, 55, 55, [100, 100, 100], function() {
         if(bandagesT1 > 0 && !uiOpen) {
-            player.hp += (player.maxHp / 10) * healMult;
+            player.hp += (player.maxHp * 0.25) * healMult;
             bandagesT1 -= 1;
             player.hp = constrain(player.hp, -1, player.maxHp);
             itemCoolDown = 100;
@@ -753,8 +755,8 @@ Player.prototype.draw = function() {
             // Cap single-hit damage so starter tools never 1-shot trees or rocks
             gatherDmg = Math.min(gatherDmg, Math.round(hitNode.maxHp * 0.45));
             hitNode.hp -= gatherDmg;
-            hitNode.hitFlash = 8;
-            hitNode.shake = 9;
+            if(typeof hitNode.triggerHitPop === "function") hitNode.triggerHitPop(1.0);
+            else { hitNode.hitFlash = 8; hitNode.shake = 9; }
             hitNode.invulnUntil = nowGather + 260;
             hitNode._lastLocalHitAt = nowGather;
 
@@ -786,91 +788,90 @@ Player.prototype.draw = function() {
     }
     if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 1") {
         if(clicked && !uiOpen) {
-            if(this.mana >= 250) {
+            if(this.mana >= 60) {
                 if(allySlimes < 6) {
-                    this.mana-=250;
+                    this.mana-=60;
                     summonSlimesForPlayer([{x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 1"}]);
                 } else {
-                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 100, 200));
+                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 34, 140));
                 }
             } else {
-                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 100, 200));
+                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 34, 140));
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 2") {
         if(clicked && !uiOpen) {
-            if(this.mana >= 500) {
-                if(allySlimes < 12) {
-                    this.mana-=500;
+            if(this.mana >= 110) {
+                if(allySlimes < 10) {
+                    this.mana-=110;
                     var batch = [];
-                    for(var i = 0; i < 3; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 2"});
+                    for(var i = 0; i < 2; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 2"});
                     summonSlimesForPlayer(batch);
                 } else {
-                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 100, 200));
+                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 34, 140));
                 }
             } else {
-                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 100, 200));
+                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 34, 140));
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 3") {
         if(clicked && !uiOpen) {
-            if(this.mana >= 1000) {
+            if(this.mana >= 180) {
                 if(allySlimes < 10) {
-                    this.mana-=1000;
+                    this.mana-=180;
                     var batch = [];
-                    for(var i = 0; i < 3; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 2"});
-                    for(var i = 0; i < 2; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 1"});
+                    for(var i = 0; i < 2; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 2"});
                     batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "KingSlime Lv. 1"});
                     summonSlimesForPlayer(batch);
                 } else {
-                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 100, 200));
+                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 34, 140));
                 }
             } else {
-                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 100, 200));
+                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 34, 140));
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 4") {
         if(clicked && !uiOpen) {
-            if(this.mana >= 4000) {
-                if(allySlimes < 15) {
-                    this.mana-=4000;
+            if(this.mana >= 280) {
+                if(allySlimes < 12) {
+                    this.mana-=280;
                     var batch = [];
-                    for(var i = 0; i < 12; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 3"});
-                    for(var i = 0; i < 3; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "KingSlime Lv. 1"});
+                    for(var i = 0; i < 4; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 3"});
+                    batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "KingSlime Lv. 1"});
                     summonSlimesForPlayer(batch);
                 } else {
-                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 100, 200));
+                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 34, 140));
                 }
             } else {
-                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 100, 200));
+                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 34, 140));
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 5") {
         if(clicked && !uiOpen) {
-            if(this.mana >= 8000) {
-                if(allySlimes < 12) {
-                    this.mana-=8000;
+            if(this.mana >= 420) {
+                if(allySlimes < 10) {
+                    this.mana-=420;
                     var batch = [];
-                    for(var i = 0; i < 6; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 4"});
+                    for(var i = 0; i < 3; i+=1) batch.push({x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 4"});
                     summonSlimesForPlayer(batch);
                 } else {
-                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 100, 200));
+                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 34, 140));
                 }
             } else {
-                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 100, 200));
+                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 34, 140));
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 6") {
         if(clicked && !uiOpen) {
-            if(this.mana >= 16000) {
-                if(allySlimes < 5) {
-                    this.mana-=16000;
+            if(this.mana >= 600) {
+                if(allySlimes < 6) {
+                    this.mana-=600;
                     summonSlimesForPlayer([{x: player.x + random(-100, 100), y: player.y + random(-100, 100), type: "Slime Lv. 5"}]);
                 } else {
-                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 100, 200));
+                    popUps.push(new popUp("Reached unit cap", canvas.width/2, canvas.height/4, 34, 140));
                 }
             } else {
-                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 100, 200));
+                popUps.push(new popUp("Not enough mana", canvas.width/2, canvas.height/4, 34, 140));
             }
         }
     }
@@ -964,13 +965,13 @@ Player.prototype.draw = function() {
     var spellAllowed = atk !== "None" && (typeof canUseSpell !== "function" || canUseSpell(this, atk));
     if(spellAllowed) {
       var cdMult = skillB ? skillB.spellCooldownMult : 1;
-      if(this[use] <= 0 && atk == "Mana Burst" && this.mana >= 200) {
-        this.mana-=200;
-        this[use] = Math.round(300 * cdMult);
+      if(this[use] <= 0 && atk == "Mana Burst" && this.mana >= 65) {
+        this.mana-=65;
+        this[use] = Math.round(180 * cdMult);
         this.atacking = true;
-        for(var j = 0; j < 3; j++) {
-          for(var i = -10; i < 10; i++) {
-            projectiles.push(new projectile(player.x, player.y, player.r + (i * 0.1), "minigun", "ally"))
+        for(var j = 0; j < 2; j++) {
+          for(var i = -6; i < 6; i++) {
+            projectiles.push(new projectile(player.x, player.y, player.r + (i * 0.12), "minigun", "ally"))
           }
         }
         if(window.mp) window.mp.sendProjectile(scene, player.x, player.y, player.r, "minigun", true);

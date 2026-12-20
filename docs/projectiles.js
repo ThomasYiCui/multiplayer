@@ -127,11 +127,11 @@ projectile.prototype.collide = function(t) {
     if(dist(t.x, t.y, this.x, this.y) < 100 + t.size && t.team !== this.team) {
       if(isNpc && online) {
         if(!this.remote) {
-          t.hp-=1000;
-          window.mp.reportEnemyHit(t, scene, 1000, 0, 0);
+          t.hp-=35;
+          window.mp.reportEnemyHit(t, scene, 35, 0, 0);
         }
       } else {
-        t.hp-=1000;
+        t.hp-=35;
       }
     }
   }

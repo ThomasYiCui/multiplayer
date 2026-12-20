@@ -2,55 +2,54 @@ function minigunUpgrade() {
   if(player.spellInventory[1] === "minigun") {
     if(player.spellInventory[2] !== "minigun2") {
         button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-            if(gems >= 2000) {
-                changeGems(-2000)
-                popUps.push(new popUp("Upgrade Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+            if(gems >= 1200) {
+                changeGems(-1200)
+                popUps.push(new popUp("Upgrade Successful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 40, 220))
                 player.atkE = "minigun2";
                 player.spellInventory[2] = "minigun2"
                 player.reload = 5;
                 buy.play();
             }
-        }, ["Minigun Upgrade Lv. 2 [2000 Gems]", 20]);
+        }, ["Mana Minigun II [1200 Gems]", 20]);
     } else if(player.spellInventory[3] !== "minigun3") {
         button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-            if(gems >= 25000) {
-                changeGems(-25000)
-                popUps.push(new popUp("Upgrade Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+            if(gems >= 4000) {
+                changeGems(-4000)
+                popUps.push(new popUp("Upgrade Successful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 40, 220))
                 player.atkE = "minigun3";
                 player.spellInventory[3] = "minigun3"
                 player.reload = 5;
                 buy.play();
             }
-        }, ["Minigun Upgrade Lv. 3 [25000 Gems]", 20]);
+        }, ["Mana Minigun III [4000 Gems]", 20]);
     } else if(player.spellInventory[4] !== "minigun4") {
         button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-            if(gems >= 80000) {
-                changeGems(-80000)
-                popUps.push(new popUp("Upgrade Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+            if(gems >= 12000) {
+                changeGems(-12000)
+                popUps.push(new popUp("Upgrade Successful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 40, 220))
                 player.atkE = "minigun4";
                 player.spellInventory[4] = "minigun4"
                 player.reload = 5;
                 buy.play();
             }
-        }, ["Minigun Upgrade Lv. 4 [80000 Gems]", 20]);
+        }, ["Mana Minigun IV [12000 Gems]", 20]);
     } else if(player.spellInventory[4] === "minigun4") {
         button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-            popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
             player.atkE = "minigun4";
             player.reload = 5;
             buy.play();
-        }, ["Minigun Upgrade Lv. 4 [OWNED]", 20]);
+        }, ["Mana Minigun IV [MAXED]", 20]);
     }
   } else {
       button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-          if(gems >= 500) {
-              changeGems(-500)
-              popUps.push(new popUp("Upgrade Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+          if(gems >= 300) {
+              changeGems(-300)
+              popUps.push(new popUp("Skill Learned", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 40, 220))
               player.atkE = "minigun";
               player.spellInventory[1] = "minigun"
               player.reload = 5;
               buy.play();
           }
-      }, ["Minigun Upgrade Lv. 1 [500 Gems]", 20]);
+      }, ["Mana Minigun I [300 Gems]", 20]);
   }
 }

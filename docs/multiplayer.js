@@ -78,8 +78,10 @@ RemotePlayer.prototype.draw = function() {
         return;
     }
 
-    // Body (exact Adventure Game 1.0 graphic + dodge i-frame visual)
+    // Body (standardized shadow + Adventure Game 1.0 graphic + dodge i-frame visual)
     let ba = this.invuln ? 0.65 : 1;
+    fill(0, 0, 0, 0.22 * ba);
+    ellipse(sx, sy + 15, 22, 9, 0);
     fill(0, 0, 0, ba);
     ellipse(sx, sy, 23, 23, 0);
     fill(255, 200, 155, ba);
@@ -382,11 +384,11 @@ RemotePlayer.prototype.draw = function() {
             if (slimesKilled >= 6) {
                 quest = "None";
                 slimesKilled = 0;
-                changeGems(1000);
-                player.hp += 100;
-                player.exp += 1000;
+                changeGems(250);
+                player.hp = constrain(player.hp + 100, 0, player.maxHp);
+                player.exp += 150;
                 popUps.push(new popUp("Quest Complete", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(-20, 20), 50, 300));
-                popUps.push(new popUp("+1000 Gems", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(70, 90), 20, 300));
+                popUps.push(new popUp("+250 Gems", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(70, 90), 20, 300));
             }
         } else if (quest[5] === "1" && quest[6] === "0" && quest[8] == "G" && quest[9] === "o" && quest[10] === "b" && npcType === "Goblin") {
             goblinsKilled += 1;
@@ -394,11 +396,11 @@ RemotePlayer.prototype.draw = function() {
             if (goblinsKilled >= 10) {
                 quest = "None";
                 goblinsKilled = 0;
-                changeGems(5000);
-                player.exp += 5000;
-                player.hp += 300;
+                changeGems(1200);
+                player.exp += 500;
+                player.hp = constrain(player.hp + 200, 0, player.maxHp);
                 popUps.push(new popUp("Quest Complete", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(-20, 20), 50, 300));
-                popUps.push(new popUp("+20000 Gems", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(70, 90), 20, 300));
+                popUps.push(new popUp("+1200 Gems", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(70, 90), 20, 300));
             }
         }
     }
@@ -469,8 +471,8 @@ RemotePlayer.prototype.draw = function() {
                             nd.hp = Math.min(nd.hp, json.hp);
                         } else {
                             nd.hp = json.hp;
-                            nd.hitFlash = 8;
-                            nd.shake = 9;
+                            if (typeof nd.triggerHitPop === "function") nd.triggerHitPop(0.9);
+                            else { nd.hitFlash = 8; nd.shake = 9; }
                             const pal = typeof NODE_PALETTES !== "undefined" && NODE_PALETTES[nd.kind];
                             if (typeof spawnChipBurst === "function" && pal) {
                                 spawnChipBurst(nd.x, nd.y - (nd.category === "tree" ? 28 : 8), pal.chip, 4, 6);
@@ -559,10 +561,43 @@ RemotePlayer.prototype.draw = function() {
 
                 case "dungeon_state": {
                     if (json.dungeon === scene) {
-                        if (Array.isArray(json.layout) && typeof layout !== "undefined") {
-                            layout = json.layout;
+                        if (typeof initClientDungeon === "function") {
+                            initClientDungeon(json.dungeon, json.seed, json.waveCurrent || 1, json.waveTotal || 1);
+                        }
+                        if (json.spawn && typeof player !== "undefined" && player) {
+                            player.x = json.spawn.x;
+                            player.y = json.spawn.y;
+                            if (typeof cam !== "undefined" && typeof canvas !== "undefined") {
+                                cam.x = player.x - canvas.width / 2;
+                                cam.y = player.y - canvas.height / 2;
+                            }
                         }
                         syncNpcsList(json.dungeon, json.npcs, true, localHitSeq);
+                    }
+                    break;
+                }
+
+                case "dungeon_wave": {
+                    if (json.dungeon === scene) {
+                        if (typeof setDungeonWaveInfo === "function") {
+                            setDungeonWaveInfo(json.waveCurrent, json.waveTotal);
+                        }
+                        syncNpcsList(json.dungeon, json.npcs, false, localHitSeq);
+                        var isBossW = json.waveCurrent >= json.waveTotal;
+                        popUps.push(new popUp(
+                            isBossW ? "BOSS WAVE: Timothy, Frost Yeti King!" : ("Wave " + json.waveCurrent + " / " + json.waveTotal),
+                            canvas.width / 2,
+                            canvas.height / 3,
+                            28,
+                            isBossW ? 190 : 140
+                        ));
+                    }
+                    break;
+                }
+
+                case "boss_telegraph": {
+                    if (json.scene === scene && typeof pushBossTelegraphs === "function") {
+                        pushBossTelegraphs(json.telegraphs);
                     }
                     break;
                 }
@@ -650,14 +685,14 @@ RemotePlayer.prototype.draw = function() {
                             quest = "Clear 3 Doungens: " + doungensCleared + "/3";
                             if (doungensCleared >= 3) {
                                 popUps.push(new popUp(
-                                    "Quest Complete [+2000000 Gems]",
+                                    "Quest Complete [+15000 Gems]",
                                     canvas.width / 2 - random(-canvas.width / 6, canvas.width / 6),
                                     canvas.height / 2 + random(-canvas.height / 6, canvas.height / 6),
                                     50,
                                     300
                                 ));
-                                changeGems(2000000);
-                                player.exp += 100000;
+                                changeGems(15000);
+                                player.exp += 5000;
                                 quest = "None";
                             }
                         }
@@ -672,9 +707,9 @@ RemotePlayer.prototype.draw = function() {
                     if (typeof projectile !== "function") break;
 
                     if (json.burst) {
-                        for (let j = 0; j < 3; j++) {
-                            for (let i = -10; i < 10; i++) {
-                                let p = new projectile(json.x, json.y, json.r + (i * 0.1), "minigun", "ally");
+                        for (let j = 0; j < 2; j++) {
+                            for (let i = -6; i < 6; i++) {
+                                let p = new projectile(json.x, json.y, json.r + (i * 0.12), "minigun", "ally");
                                 p.remote = true;
                                 projectiles.push(p);
                             }

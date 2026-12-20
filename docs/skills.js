@@ -616,7 +616,7 @@ var SPELL_CATALOG = [
         color: [100, 195, 255],
         source: "shop",
         unlockHint: "Buy from Zeminia the Enchanter.",
-        desc: "Unleashes a wide fan of 60 arcane bolts."
+        desc: "Unleashes a wide fan of 24 arcane bolts."
     },
     {
         id: "Red",
@@ -863,9 +863,9 @@ function drawSpellBookScene() {
         var selUnlocked = isSpellUnlocked(player, selMeta.id);
         var selBind = selUnlocked ? getSpellKeybind(player, selMeta.id) : null;
         var st = typeof projectileStats !== "undefined" ? projectileStats[selMeta.id] : null;
-        var manaCost = selMeta.id === "Mana Burst" ? 200 : (st ? st.cost : 0);
-        var dmgVal = selMeta.id === "Mana Burst" ? "20 x 60" : (st ? st.dmg : 0);
-        var cdTicks = selMeta.id === "Mana Burst" ? 300 : (st ? st.reload : 0);
+        var manaCost = selMeta.id === "Mana Burst" ? 65 : (st ? st.cost : 0);
+        var dmgVal = selMeta.id === "Mana Burst" ? "14 x 24" : (st ? st.dmg : 0);
+        var cdTicks = selMeta.id === "Mana Burst" ? 180 : (st ? st.reload : 0);
 
         drawSpellIcon(detailX + 52, detailY + 52, 24, selUnlocked ? selMeta : { id: selMeta.id, color: [85, 88, 96] });
 

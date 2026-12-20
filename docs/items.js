@@ -19,18 +19,18 @@ var RESOURCE_ORDER = [
 ];
 
 var SWORD_STATS = {
-    // Classic Premade Swords
-    "Iron Sword":       { dmg: 3,  kb: 1.0,  collision: [30, 45, 60, 75],                                           bladeCol: [100, 100, 100], handleCol: [101, 67, 33],  len: 85,  tip: 105, width: 10, desc: "Reliable starter iron blade." },
-    "Long Sword":       { dmg: 5,  kb: 1.2,  collision: [30, 45, 60, 75, 90, 105, 120],                             bladeCol: [100, 100, 100], handleCol: [101, 67, 33],  len: 125, tip: 145, width: 10, desc: "Longer reach premade steel blade." },
-    "Penatrator":       { dmg: 7,  kb: 1.3,  collision: [30, 45, 60, 75, 90, 105, 120, 135],                        bladeCol: [150, 150, 150], handleCol: [88, 54, 26],   len: 140, tip: 160, width: 20, desc: "Wide heavy crossguard sword." },
-    "Dagmor":           { dmg: 15, kb: 1.5,  collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180],         bladeCol: [30, 30, 30],    handleCol: [200, 175, 0],  len: 155, tip: 175, width: 20, desc: "Dark gold-hilted champion blade." },
-    "Dragon Slayer":    { dmg: 50, kb: 2.0,  collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210], bladeCol: [150, 0, 0],   handleCol: [88, 54, 26],   len: 190, tip: 215, width: 20, desc: "Colossal crimson-forged greatsword." },
-    // Blacksmith Custom Forged Biome Swords
-    "Copper Blade":     { dmg: 5,  kb: 1.25, collision: [30, 45, 60, 75, 90, 105],                                  bladeCol: [214, 114, 52],  handleCol: [101, 67, 33],  len: 105, tip: 124, width: 11, desc: "Forged from Plains Copper Ore & Wood." },
-    "Steel Greatsword": { dmg: 10, kb: 1.45, collision: [30, 45, 60, 75, 90, 105, 120, 135, 150],                   bladeCol: [165, 175, 188], handleCol: [78, 50, 26],   len: 148, tip: 170, width: 16, desc: "Smelted from Desert Iron & Coal." },
-    "Frostium Saber":   { dmg: 20, kb: 1.6,  collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165],              bladeCol: [96, 196, 245],  handleCol: [70, 95, 120],  len: 162, tip: 184, width: 13, desc: "Keen glacial saber forged from Frostium." },
-    "Mythril Katana":   { dmg: 35, kb: 1.75, collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180],         bladeCol: [52, 212, 152],  handleCol: [42, 74, 58],   len: 176, tip: 198, width: 10, desc: "Razor-light emerald blade of Mythril." },
-    "Magma Cleaver":    { dmg: 65, kb: 2.15, collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210], bladeCol: [242, 82, 24], handleCol: [52, 34, 34],   len: 195, tip: 220, width: 20, desc: "Volcanic blade forged from Magma Ore." }
+    // Classic Premade Swords (Balanced 5-Tier Curve)
+    "Iron Sword":       { dmg: 4,   kb: 1.0,  collision: [30, 45, 60, 75],                                           bladeCol: [110, 112, 118], handleCol: [101, 67, 33],  len: 85,  tip: 105, width: 10, desc: "Reliable starter iron blade." },
+    "Long Sword":       { dmg: 8,   kb: 1.2,  collision: [30, 45, 60, 75, 90, 105, 120],                             bladeCol: [125, 128, 136], handleCol: [101, 67, 33],  len: 125, tip: 145, width: 10, desc: "Longer reach premade blade." },
+    "Penatrator":       { dmg: 13,  kb: 1.35, collision: [30, 45, 60, 75, 90, 105, 120, 135],                        bladeCol: [158, 162, 170], handleCol: [88, 54, 26],   len: 140, tip: 160, width: 20, desc: "Wide heavy crossguard sword." },
+    "Dagmor":           { dmg: 26,  kb: 1.5,  collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180],         bladeCol: [38, 38, 44],    handleCol: [215, 180, 20], len: 155, tip: 175, width: 20, desc: "Dark gold-hilted champion blade." },
+    "Dragon Slayer":    { dmg: 92,  kb: 1.9,  collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210], bladeCol: [168, 22, 22], handleCol: [88, 54, 26],   len: 190, tip: 215, width: 20, desc: "Colossal crimson-forged greatsword." },
+    // Blacksmith Custom Forged Biome Swords (Slightly stronger & cheaper in Gems than shop equivalents!)
+    "Copper Blade":     { dmg: 7,   kb: 1.25, collision: [30, 45, 60, 75, 90, 105],                                  bladeCol: [214, 114, 52],  handleCol: [101, 67, 33],  len: 105, tip: 124, width: 11, desc: "Forged from Plains Copper Ore & Wood." },
+    "Steel Greatsword": { dmg: 14,  kb: 1.45, collision: [30, 45, 60, 75, 90, 105, 120, 135, 150],                   bladeCol: [165, 175, 188], handleCol: [78, 50, 26],   len: 148, tip: 170, width: 16, desc: "Smelted from Desert Iron & Coal." },
+    "Frostium Saber":   { dmg: 28,  kb: 1.6,  collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165],              bladeCol: [96, 196, 245],  handleCol: [70, 95, 120],  len: 162, tip: 184, width: 13, desc: "Keen glacial saber forged from Frostium." },
+    "Mythril Katana":   { dmg: 52,  kb: 1.75, collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180],         bladeCol: [52, 212, 152],  handleCol: [42, 74, 58],   len: 176, tip: 198, width: 10, desc: "Razor-light emerald blade of Mythril." },
+    "Magma Cleaver":    { dmg: 105, kb: 2.05, collision: [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210], bladeCol: [242, 82, 24], handleCol: [52, 34, 34],   len: 195, tip: 220, width: 20, desc: "Volcanic blade forged from Magma Ore." }
 };
 
 var TOOL_STATS = {
@@ -46,62 +46,66 @@ var TOOL_STATS = {
 };
 
 var ARMOR_STATS = {
-    // Classic Shop Sets (from Todd)
-    "Bronze Helmet":      { slot: "helmet",     defense: 60,    color: [209, 132, 23],  desc: "Bronze headgear (+60 DEF)." },
-    "Bronze Chestplate":  { slot: "chestplate", defense: 90,    color: [209, 132, 23],  desc: "Bronze breastplate (+90 DEF)." },
-    "Bronze Leggings":    { slot: "leggings",   defense: 50,    color: [209, 132, 23],  desc: "Bronze greaves (+50 DEF)." },
-    "Iron Helmet":        { slot: "helmet",     defense: 550,   color: [220, 220, 225], desc: "Iron helmet (+550 DEF)." },
-    "Iron Chestplate":    { slot: "chestplate", defense: 900,   color: [220, 220, 225], desc: "Iron chestplate (+900 DEF)." },
-    "Iron Leggings":      { slot: "leggings",   defense: 550,   color: [220, 220, 225], desc: "Iron leggings (+550 DEF)." },
-    "Gold Helmet":        { slot: "helmet",     defense: 2800,  color: [224, 191, 0],   desc: "Golden helmet (+2800 DEF)." },
-    "Gold Chestplate":    { slot: "chestplate", defense: 4500,  color: [224, 191, 0],   desc: "Golden chestplate (+4500 DEF)." },
-    "Gold Leggings":      { slot: "leggings",   defense: 2700,  color: [224, 191, 0],   desc: "Golden leggings (+2700 DEF)." },
-    "Diamond Helmet":     { slot: "helmet",     defense: 14000, color: [50, 90, 220],   desc: "Diamond helmet (+14000 DEF)." },
-    "Diamond Chestplate": { slot: "chestplate", defense: 22000, color: [50, 90, 220],   desc: "Diamond chestplate (+22000 DEF)." },
-    "Diamond Leggings":   { slot: "leggings",   defense: 14000, color: [50, 90, 220],   desc: "Diamond leggings (+14000 DEF)." },
+    // Classic Shop Sets (from Todd — balanced to 5-tier enemy damage!)
+    "Bronze Helmet":      { slot: "helmet",     defense: 4,   color: [209, 132, 23],  desc: "Bronze headgear (+4 DEF)." },
+    "Bronze Chestplate":  { slot: "chestplate", defense: 7,   color: [209, 132, 23],  desc: "Bronze breastplate (+7 DEF)." },
+    "Bronze Leggings":    { slot: "leggings",   defense: 4,   color: [209, 132, 23],  desc: "Bronze greaves (+4 DEF)." },
+    "Iron Helmet":        { slot: "helmet",     defense: 10,  color: [220, 220, 225], desc: "Iron helmet (+10 DEF)." },
+    "Iron Chestplate":    { slot: "chestplate", defense: 16,  color: [220, 220, 225], desc: "Iron chestplate (+16 DEF)." },
+    "Iron Leggings":      { slot: "leggings",   defense: 10,  color: [220, 220, 225], desc: "Iron leggings (+10 DEF)." },
+    "Gold Helmet":        { slot: "helmet",     defense: 22,  color: [224, 191, 0],   desc: "Golden helmet (+22 DEF)." },
+    "Gold Chestplate":    { slot: "chestplate", defense: 34,  color: [224, 191, 0],   desc: "Golden chestplate (+34 DEF)." },
+    "Gold Leggings":      { slot: "leggings",   defense: 22,  color: [224, 191, 0],   desc: "Golden leggings (+22 DEF)." },
+    "Diamond Helmet":     { slot: "helmet",     defense: 42,  color: [50, 90, 220],   desc: "Diamond helmet (+42 DEF)." },
+    "Diamond Chestplate": { slot: "chestplate", defense: 66,  color: [50, 90, 220],   desc: "Diamond chestplate (+66 DEF)." },
+    "Diamond Leggings":   { slot: "leggings",   defense: 42,  color: [50, 90, 220],   desc: "Diamond leggings (+42 DEF)." },
     // Blacksmith Custom Forged Biome Armor Pieces
-    "Copper Helmet":      { slot: "helmet",     defense: 90,    color: [214, 114, 52],  desc: "Forged copper helm (+90 DEF)." },
-    "Copper Chestplate":  { slot: "chestplate", defense: 160,   color: [214, 114, 52],  desc: "Forged copper plate (+160 DEF)." },
-    "Copper Leggings":    { slot: "leggings",   defense: 110,   color: [214, 114, 52],  desc: "Forged copper greaves (+110 DEF)." },
-    "Steel Helmet":       { slot: "helmet",     defense: 750,   color: [130, 144, 158], desc: "Smelted steel helm (+750 DEF)." },
-    "Steel Chestplate":   { slot: "chestplate", defense: 1350,  color: [130, 144, 158], desc: "Smelted steel plate (+1350 DEF)." },
-    "Steel Leggings":     { slot: "leggings",   defense: 900,   color: [130, 144, 158], desc: "Smelted steel greaves (+900 DEF)." },
-    "Frostium Helmet":    { slot: "helmet",     defense: 4000,  color: [96, 196, 245],  desc: "Glacial Frostium helm (+4000 DEF)." },
-    "Frostium Chestplate":{ slot: "chestplate", defense: 7500,  color: [96, 196, 245],  desc: "Glacial Frostium plate (+7500 DEF)." },
-    "Frostium Leggings":  { slot: "leggings",   defense: 5000,  color: [96, 196, 245],  desc: "Glacial Frostium greaves (+5000 DEF)." },
-    "Mythril Helmet":     { slot: "helmet",     defense: 12000, color: [52, 212, 152],  desc: "Elf Mythril helm (+12000 DEF)." },
-    "Mythril Chestplate": { slot: "chestplate", defense: 22000, color: [52, 212, 152],  desc: "Elf Mythril plate (+22000 DEF)." },
-    "Mythril Leggings":   { slot: "leggings",   defense: 15000, color: [52, 212, 152],  desc: "Elf Mythril greaves (+15000 DEF)." },
-    "Magma Helmet":       { slot: "helmet",     defense: 35000, color: [242, 82, 24],   desc: "Volcanic Magma helm (+35000 DEF)." },
-    "Magma Chestplate":   { slot: "chestplate", defense: 65000, color: [242, 82, 24],   desc: "Volcanic Magma plate (+65000 DEF)." },
-    "Magma Leggings":     { slot: "leggings",   defense: 45000, color: [242, 82, 24],   desc: "Volcanic Magma greaves (+45000 DEF)." }
+    "Copper Helmet":      { slot: "helmet",     defense: 3,   color: [214, 114, 52],  desc: "Forged copper helm (+3 DEF)." },
+    "Copper Chestplate":  { slot: "chestplate", defense: 5,   color: [214, 114, 52],  desc: "Forged copper plate (+5 DEF)." },
+    "Copper Leggings":    { slot: "leggings",   defense: 4,   color: [214, 114, 52],  desc: "Forged copper greaves (+4 DEF)." },
+    "Steel Helmet":       { slot: "helmet",     defense: 12,  color: [130, 144, 158], desc: "Smelted steel helm (+12 DEF)." },
+    "Steel Chestplate":   { slot: "chestplate", defense: 21,  color: [130, 144, 158], desc: "Smelted steel plate (+21 DEF)." },
+    "Steel Leggings":     { slot: "leggings",   defense: 12,  color: [130, 144, 158], desc: "Smelted steel greaves (+12 DEF)." },
+    "Frostium Helmet":    { slot: "helmet",     defense: 26,  color: [96, 196, 245],  desc: "Glacial Frostium helm (+26 DEF)." },
+    "Frostium Chestplate":{ slot: "chestplate", defense: 44,  color: [96, 196, 245],  desc: "Glacial Frostium plate (+44 DEF)." },
+    "Frostium Leggings":  { slot: "leggings",   defense: 26,  color: [96, 196, 245],  desc: "Glacial Frostium greaves (+26 DEF)." },
+    "Mythril Helmet":     { slot: "helmet",     defense: 50,  color: [52, 212, 152],  desc: "Elf Mythril helm (+50 DEF)." },
+    "Mythril Chestplate": { slot: "chestplate", defense: 80,  color: [52, 212, 152],  desc: "Elf Mythril plate (+80 DEF)." },
+    "Mythril Leggings":   { slot: "leggings",   defense: 50,  color: [52, 212, 152],  desc: "Elf Mythril greaves (+50 DEF)." },
+    "Magma Helmet":       { slot: "helmet",     defense: 85,  color: [242, 82, 24],   desc: "Volcanic Magma helm (+85 DEF)." },
+    "Magma Chestplate":   { slot: "chestplate", defense: 140, color: [242, 82, 24],   desc: "Volcanic Magma plate (+140 DEF)." },
+    "Magma Leggings":     { slot: "leggings",   defense: 85,  color: [242, 82, 24],   desc: "Volcanic Magma greaves (+85 DEF)." }
 };
 
 var BLACKSMITH_RECIPES = {
     weapons: [
-        { id: "Copper Blade",     durationSec: 15, gems: 250,    materials: { "Copper Ore": 6, "Wood": 4 } },
-        { id: "Steel Greatsword", durationSec: 25, gems: 2500,   materials: { "Iron Ore": 8, "Coal": 6, "Wood": 5 } },
-        { id: "Frostium Saber",   durationSec: 35, gems: 18000,  materials: { "Frostium Ore": 10, "Wood": 6 } },
-        { id: "Mythril Katana",   durationSec: 45, gems: 80000,  materials: { "Mythril Ore": 10, "Wood": 8 } },
-        { id: "Magma Cleaver",    durationSec: 60, gems: 400000, materials: { "Magma Ore": 12, "Coal": 8, "Wood": 10 } },
-        { id: "Copper Pickaxe",   durationSec: 12, gems: 200,    materials: { "Copper Ore": 5, "Wood": 3 } },
-        { id: "Iron Pickaxe",     durationSec: 20, gems: 1500,   materials: { "Iron Ore": 6, "Wood": 4 } },
-        { id: "Steel Pickaxe",    durationSec: 30, gems: 6000,   materials: { "Iron Ore": 8, "Coal": 6, "Wood": 4 } },
-        { id: "Copper Axe",       durationSec: 12, gems: 200,    materials: { "Copper Ore": 5, "Wood": 3 } },
-        { id: "Iron Axe",         durationSec: 20, gems: 1500,   materials: { "Iron Ore": 6, "Wood": 4 } }
+        { id: "Copper Blade",     durationSec: 12, gems: 150,   materials: { "Copper Ore": 6, "Wood": 4 } },
+        { id: "Steel Greatsword", durationSec: 20, gems: 900,   materials: { "Iron Ore": 8, "Coal": 6, "Wood": 5 } },
+        { id: "Frostium Saber",   durationSec: 30, gems: 3000,  materials: { "Frostium Ore": 10, "Wood": 6 } },
+        { id: "Mythril Katana",   durationSec: 40, gems: 8500,  materials: { "Mythril Ore": 10, "Wood": 8 } },
+        { id: "Magma Cleaver",    durationSec: 50, gems: 22000, materials: { "Magma Ore": 12, "Coal": 8, "Wood": 10 } },
+        { id: "Copper Pickaxe",   durationSec: 10, gems: 120,   materials: { "Copper Ore": 5, "Wood": 3 } },
+        { id: "Iron Pickaxe",     durationSec: 16, gems: 700,   materials: { "Iron Ore": 6, "Wood": 4 } },
+        { id: "Steel Pickaxe",    durationSec: 24, gems: 2200,  materials: { "Iron Ore": 8, "Coal": 6, "Wood": 4 } },
+        { id: "Copper Axe",       durationSec: 10, gems: 120,   materials: { "Copper Ore": 5, "Wood": 3 } },
+        { id: "Iron Axe",         durationSec: 16, gems: 700,   materials: { "Iron Ore": 6, "Wood": 4 } }
     ],
     armor: [
-        { id: "Copper Helmet",       durationSec: 10, gems: 150,    materials: { "Copper Ore": 4 } },
-        { id: "Copper Chestplate",   durationSec: 15, gems: 250,    materials: { "Copper Ore": 6 } },
-        { id: "Copper Leggings",     durationSec: 12, gems: 200,    materials: { "Copper Ore": 5 } },
-        { id: "Steel Helmet",        durationSec: 18, gems: 2000,   materials: { "Iron Ore": 5, "Coal": 4 } },
-        { id: "Steel Chestplate",    durationSec: 25, gems: 3500,   materials: { "Iron Ore": 8, "Coal": 6 } },
-        { id: "Steel Leggings",      durationSec: 20, gems: 2500,   materials: { "Iron Ore": 6, "Coal": 5 } },
-        { id: "Frostium Helmet",     durationSec: 25, gems: 12000,  materials: { "Frostium Ore": 6 } },
-        { id: "Frostium Chestplate", durationSec: 35, gems: 20000,  materials: { "Frostium Ore": 10 } },
-        { id: "Frostium Leggings",   durationSec: 30, gems: 15000,  materials: { "Frostium Ore": 8 } },
-        { id: "Mythril Chestplate",  durationSec: 45, gems: 75000,  materials: { "Mythril Ore": 10 } },
-        { id: "Magma Chestplate",    durationSec: 60, gems: 300000, materials: { "Magma Ore": 12, "Coal": 8 } }
+        { id: "Copper Helmet",       durationSec: 8,  gems: 90,    materials: { "Copper Ore": 4 } },
+        { id: "Copper Chestplate",   durationSec: 12, gems: 150,   materials: { "Copper Ore": 6 } },
+        { id: "Copper Leggings",     durationSec: 10, gems: 110,   materials: { "Copper Ore": 5 } },
+        { id: "Steel Helmet",        durationSec: 15, gems: 500,   materials: { "Iron Ore": 5, "Coal": 4 } },
+        { id: "Steel Chestplate",    durationSec: 22, gems: 850,   materials: { "Iron Ore": 8, "Coal": 6 } },
+        { id: "Steel Leggings",      durationSec: 18, gems: 650,   materials: { "Iron Ore": 6, "Coal": 5 } },
+        { id: "Frostium Helmet",     durationSec: 22, gems: 1800,  materials: { "Frostium Ore": 6 } },
+        { id: "Frostium Chestplate", durationSec: 30, gems: 3000,  materials: { "Frostium Ore": 10 } },
+        { id: "Frostium Leggings",   durationSec: 26, gems: 2200,  materials: { "Frostium Ore": 8 } },
+        { id: "Mythril Helmet",      durationSec: 30, gems: 5000,  materials: { "Mythril Ore": 6 } },
+        { id: "Mythril Chestplate",  durationSec: 40, gems: 8000,  materials: { "Mythril Ore": 10 } },
+        { id: "Mythril Leggings",    durationSec: 34, gems: 6000,  materials: { "Mythril Ore": 8 } },
+        { id: "Magma Helmet",        durationSec: 40, gems: 12000, materials: { "Magma Ore": 7, "Coal": 5 } },
+        { id: "Magma Chestplate",    durationSec: 50, gems: 20000, materials: { "Magma Ore": 12, "Coal": 8 } },
+        { id: "Magma Leggings",      durationSec: 44, gems: 15000, materials: { "Magma Ore": 9, "Coal": 6 } }
     ]
 };
 

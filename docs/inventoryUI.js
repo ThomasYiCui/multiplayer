@@ -614,10 +614,10 @@ function buyOrEquipPremadeSword(swordId, cost, ownIdx) {
 }
 
 var PREMADE_SWORDS = [
-    { id: "Long Sword",    cost: 500,      ownIdx: 0 },
-    { id: "Penatrator",    cost: 10000,    ownIdx: 1 },
-    { id: "Dagmor",        cost: 100000,   ownIdx: 8 },
-    { id: "Dragon Slayer", cost: 15000000, ownIdx: 9 }
+    { id: "Long Sword",    cost: 350,   ownIdx: 0 },
+    { id: "Penatrator",    cost: 1400,  ownIdx: 1 },
+    { id: "Dagmor",        cost: 4500,  ownIdx: 8 },
+    { id: "Dragon Slayer", cost: 28000, ownIdx: 9 }
 ];
 
 function drawBlacksmithScene() {
@@ -707,8 +707,8 @@ function drawBlacksmithScene() {
     var availW = canvas.width - 40 - (sidebarW ? sidebarW + 20 : 0);
     var cols = Math.max(1, Math.min(3, Math.floor((availW + 12) / 225)));
     var tileW = Math.min(260, Math.floor((availW - (cols - 1) * 12) / cols));
-    var tileH = 58;
-    var tileGap = 12;
+    var tileH = 50;
+    var tileGap = 10;
 
     for (var i = 0; i < entries.length; i++) {
         var ent = entries[i];

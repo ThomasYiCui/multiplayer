@@ -34,13 +34,13 @@ function spawn() {
     }
   }
   if(frameCount % 500 === 0) {
-    if(GoblinBoss < 2 && player.upgrades >= 20) {
+    if(GoblinBoss < 2 && player.upgrades >= 10) {
         npcs.push(new npc(random(-10350, -9550), random(-100, 100), "GoblinBoss", "enemy"));
     }
-    if(rockGiants < 2 && player.upgrades >= 30) {
+    if(rockGiants < 2 && player.upgrades >= 15) {
         npcs.push(new npc(random(-10950, -9050), random(-100, 100), "Rock Giant Lv. 1", "enemy"));
     }
-    if(kingSlimes < 2 && player.upgrades > 10) {
+    if(kingSlimes < 2 && player.upgrades >= 5) {
         npcs.push(new npc(random(-1500, -900), random(-600, 600), "KingSlime Lv. 1", "enemy"));
     }
   }
