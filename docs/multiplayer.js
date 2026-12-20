@@ -1,0 +1,694 @@
+function RemotePlayer(data) {
+    this.id = data.id;
+    this.name = data.name || "Player";
+    this.color = data.color || "rgb(80, 170, 255)";
+    this.scene = data.scene || "adventure";
+    this.x = typeof data.x === "number" ? data.x : 200;
+    this.y = typeof data.y === "number" ? data.y : 0;
+    this.targetX = this.x;
+    this.targetY = this.y;
+    this.r = typeof data.r === "number" ? data.r : 0;
+    this.targetR = this.r;
+    this.hp = typeof data.hp === "number" ? data.hp : 100;
+    this.maxHp = typeof data.maxHp === "number" ? data.maxHp : 100;
+    this.lvl = typeof data.lvl === "number" ? data.lvl : 1;
+    this.upgrades = typeof data.upgrades === "number" ? data.upgrades : 1;
+    this.armor = data.armor || "none";
+    this.weapon = data.weapon || "Iron Sword";
+    this.attacking = data.attacking !== undefined ? data.attacking : true;
+    this.size = 20;
+}
+
+RemotePlayer.prototype.updateFromServer = function(data) {
+    let sceneChanged = typeof data.scene === "string" && data.scene !== this.scene;
+    if (typeof data.scene === "string") this.scene = data.scene;
+    if (typeof data.x === "number") {
+        this.targetX = data.x;
+        if (sceneChanged) this.x = data.x;
+    }
+    if (typeof data.y === "number") {
+        this.targetY = data.y;
+        if (sceneChanged) this.y = data.y;
+    }
+    if (typeof data.r === "number") {
+        this.targetR = data.r;
+        if (sceneChanged) this.r = data.r;
+    }
+    if (typeof data.hp === "number") this.hp = data.hp;
+    if (typeof data.maxHp === "number") this.maxHp = data.maxHp;
+    if (typeof data.lvl === "number") this.lvl = data.lvl;
+    if (typeof data.upgrades === "number") this.upgrades = data.upgrades;
+    if (typeof data.armor === "string") this.armor = data.armor;
+    if (typeof data.weapon === "string") this.weapon = data.weapon;
+    if (typeof data.attacking === "boolean") this.attacking = data.attacking;
+    if (typeof data.name === "string") this.name = data.name;
+    if (typeof data.color === "string") this.color = data.color;
+};
+
+RemotePlayer.prototype.update = function(dt) {
+    let posAlpha = 1 - Math.exp(-16 * dt);
+    let rotAlpha = 1 - Math.exp(-20 * dt);
+
+    let dx = this.targetX - this.x;
+    let dy = this.targetY - this.y;
+    if (Math.hypot(dx, dy) > 450) {
+        this.x = this.targetX;
+        this.y = this.targetY;
+    } else {
+        this.x += dx * posAlpha;
+        this.y += dy * posAlpha;
+    }
+
+    let dr = this.targetR - this.r;
+    while (dr > Math.PI) dr -= Math.PI * 2;
+    while (dr < -Math.PI) dr += Math.PI * 2;
+    this.r += dr * rotAlpha;
+};
+
+RemotePlayer.prototype.draw = function() {
+    let sx = this.x - cam.x;
+    let sy = this.y - cam.y;
+    if (sx < -260 || sy < -260 || sx > canvas.width + 260 || sy > canvas.height + 260) {
+        return;
+    }
+
+    // Body (exact Adventure Game 1.0 graphic)
+    fill(0, 0, 0);
+    ellipse(sx, sy, 23, 23, 0);
+    fill(255, 200, 155);
+    ellipse(sx, sy, 20, 20, 0);
+
+    // Exact 1.0 armor visual
+    if (typeof drawPlayerArmor === "function") {
+        drawPlayerArmor(this.x, this.y, this.armor);
+    }
+
+    // Health bar (exact 1.0 style)
+    fill(0, 0, 0);
+    rect(sx - this.size - 2, sy + this.size + 10, this.size * 2 + 4, 9);
+    fill(255, 0, 0);
+    rect(sx - this.size, sy + this.size + 12, this.size * 2, 5);
+    fill(0, 255, 0);
+    rect(sx - this.size, sy + this.size + 12, constrain(this.hp / Math.max(1, this.maxHp), 0, 1) * (this.size * 2), 5);
+
+    // Exact 1.0 weapon / ring visual
+    if (typeof drawPlayerWeapon === "function") {
+        drawPlayerWeapon(this.x, this.y, this.r, this.weapon, this.attacking);
+    }
+
+    // Teammate name & level tag above head
+    ctx.font = "14px Arial";
+    textAlign("center");
+    let label = this.name + " (Lv." + round(this.upgrades) + ")";
+    let tw = ctx.measureText(label).width;
+    fill(0, 0, 0, 0.55);
+    rect(sx - tw / 2 - 5, sy - this.size - 26, tw + 10, 18);
+    fill(255, 255, 255);
+    text(label, sx, sy - this.size - 12, 14);
+};
+
+(function() {
+    const remotePlayers = new Map();
+    const recentlyKilledLocally = new Map();
+    const pendingHits = new Map(); // id -> { id, scene, dmg, kbX, kbY, effects, lastSentAt }
+
+    let net = null;
+    let connectAttempted = false;
+    let lastTickTime = Date.now();
+    let lastStateSentAt = 0;
+    let lastSentScene = null;
+    let lastSentWeapon = null;
+    let lastSentArmor = null;
+    let selfDisplayName = null;
+
+    function getSavedName() {
+        try {
+            const n = localStorage.getItem("mpName");
+            return n && n.trim() ? n.trim().slice(0, 20) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function normalizeRenderScene(s) {
+        if (s === "shop" || s === "enchant" || s === "swordShop" || s === "spellbook") {
+            return "adventure";
+        }
+        return s || "adventure";
+    }
+
+    function getNpcArrayForScene(sceneName) {
+        return sceneName === "adventure" ? npcs : dNpcs;
+    }
+
+    function findNpcIndex(arr, id) {
+        if (!Array.isArray(arr)) return -1;
+        for (let i = 0; i < arr.length; i++) {
+            if (arr[i] && arr[i].id === id) return i;
+        }
+        return -1;
+    }
+
+    function syncNpcsList(sceneName, serverNpcs, fullReset) {
+        if (!Array.isArray(serverNpcs)) return;
+        const targetArr = getNpcArrayForScene(sceneName);
+        if (!Array.isArray(targetArr)) return;
+
+        const now = Date.now();
+        if (fullReset) {
+            targetArr.length = 0;
+            recentlyKilledLocally.clear();
+        } else {
+            for (const [eid, ts] of recentlyKilledLocally.entries()) {
+                if (now - ts > 1800) recentlyKilledLocally.delete(eid);
+            }
+        }
+
+        const byId = new Map();
+        for (let i = 0; i < targetArr.length; i++) {
+            if (targetArr[i] && targetArr[i].id) {
+                byId.set(targetArr[i].id, targetArr[i]);
+            }
+        }
+
+        const seenIds = new Set();
+        for (let i = 0; i < serverNpcs.length; i++) {
+            const sn = serverNpcs[i];
+            if (!sn || !sn.id) continue;
+            if (recentlyKilledLocally.has(sn.id)) continue;
+
+            seenIds.add(sn.id);
+            let existing = byId.get(sn.id);
+            if (existing) {
+                existing.netTargetX = sn.x;
+                existing.netTargetY = sn.y;
+                existing.netTargetR = sn.r;
+                existing.rChange = sn.rChange;
+                existing.maxHp = sn.maxHp;
+                existing.spawnRoom = sn.spawnRoom;
+
+                // Grace window avoids health bar flicker while local hits are in flight
+                const hitGrace = (now - (existing._lastLocalHitAt || 0)) < 220;
+                if (!hitGrace || sn.hp < existing.hp) {
+                    existing.hp = sn.hp;
+                }
+            } else {
+                const created = new npc(sn.x, sn.y, sn.type, sn.team || "enemy");
+                created.id = sn.id;
+                created.hp = sn.hp;
+                created.maxHp = sn.maxHp;
+                created.r = sn.r;
+                created.netTargetX = sn.x;
+                created.netTargetY = sn.y;
+                created.netTargetR = sn.r;
+                created.rChange = sn.rChange || 0;
+                created.spawnX = sn.x;
+                created.spawnY = sn.y;
+                created.spawnRoom = sn.spawnRoom;
+                targetArr.push(created);
+            }
+        }
+
+        for (let i = targetArr.length - 1; i >= 0; i--) {
+            const item = targetArr[i];
+            if (!item || !item.id || !seenIds.has(item.id)) {
+                targetArr.splice(i, 1);
+            }
+        }
+    }
+
+    function sendLocalPlayerState(localPlayer, currentScene) {
+        if (!net || !net.connected || !localPlayer) return;
+        const activeWeapon = (localPlayer.inventory && localPlayer.inventory[localPlayer.selectedInventory]) || localPlayer.wepon || "Iron Sword";
+        lastStateSentAt = Date.now();
+        lastSentScene = currentScene;
+        lastSentWeapon = activeWeapon;
+        lastSentArmor = localPlayer.armor;
+
+        net.send_packet({
+            type: "player_state",
+            scene: currentScene,
+            x: Math.round(localPlayer.x * 10) / 10,
+            y: Math.round(localPlayer.y * 10) / 10,
+            r: Math.round(localPlayer.r * 1000) / 1000,
+            hp: Math.round(localPlayer.hp * 10) / 10,
+            maxHp: Math.round(localPlayer.maxHp * 10) / 10,
+            lvl: localPlayer.lvl,
+            upgrades: localPlayer.upgrades,
+            armor: localPlayer.armor || "none",
+            weapon: activeWeapon,
+            attacking: Boolean(localPlayer.attacking)
+        });
+    }
+
+    function flushHitEntry(entry) {
+        if (!net || !net.connected || !entry || entry.dmg <= 0) return;
+        net.send_packet({
+            type: "hit_enemy",
+            id: entry.id,
+            scene: entry.scene,
+            dmg: entry.dmg,
+            kbX: entry.kbX,
+            kbY: entry.kbY,
+            effects: entry.effects.length > 0 ? entry.effects : undefined
+        });
+        entry.dmg = 0;
+        entry.kbX = 0;
+        entry.kbY = 0;
+        entry.effects = [];
+        entry.lastSentAt = Date.now();
+    }
+
+    function handleQuestKill(npcType) {
+        if (typeof quest !== "string") return;
+        if (quest[5] === "6" && quest[7] === "S" && quest[8] == "l" && quest[9] == "i" && npcType === "Slime Lv. 1") {
+            slimesKilled += 1;
+            quest = "Kill 6 Slimes || " + slimesKilled + "/" + 6;
+            if (slimesKilled >= 6) {
+                quest = "None";
+                slimesKilled = 0;
+                changeGems(1000);
+                player.hp += 100;
+                player.exp += 1000;
+                popUps.push(new popUp("Quest Complete", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(-20, 20), 50, 300));
+                popUps.push(new popUp("+1000 Gems", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(70, 90), 20, 300));
+            }
+        } else if (quest[5] === "1" && quest[6] === "0" && quest[8] == "G" && quest[9] === "o" && quest[10] === "b" && npcType === "Goblin") {
+            goblinsKilled += 1;
+            quest = "Kill 10 Goblins || " + goblinsKilled + "/" + 10;
+            if (goblinsKilled >= 10) {
+                quest = "None";
+                goblinsKilled = 0;
+                changeGems(5000);
+                player.exp += 5000;
+                player.hp += 300;
+                popUps.push(new popUp("Quest Complete", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(-20, 20), 50, 300));
+                popUps.push(new popUp("+20000 Gems", canvas.width / 2 - random(-10, 10), canvas.height / 4 + random(70, 90), 20, 300));
+            }
+        }
+    }
+
+    function connect() {
+        if (connectAttempted) return;
+        connectAttempted = true;
+
+        if (typeof MultiplayerClient === "undefined" || typeof io === "undefined") {
+            return;
+        }
+
+        net = new MultiplayerClient();
+
+        net.on("disconnect", function() {
+            remotePlayers.clear();
+            recentlyKilledLocally.clear();
+            pendingHits.clear();
+        });
+
+        net.on_recieve(function(json) {
+            if (!json || !json.type) return;
+
+            switch (json.type) {
+                case "world_snapshot": {
+                    remotePlayers.clear();
+                    const selfId = json.selfId || net.clientId;
+                    selfDisplayName = json.selfName || "Player";
+
+                    const savedName = getSavedName();
+                    if (savedName) {
+                        selfDisplayName = savedName;
+                        net.send_packet({ type: "set_name", name: savedName });
+                    }
+
+                    if (Array.isArray(json.players)) {
+                        for (let i = 0; i < json.players.length; i++) {
+                            const p = json.players[i];
+                            if (p && p.id && p.id !== selfId) {
+                                remotePlayers.set(p.id, new RemotePlayer(p));
+                            }
+                        }
+                    }
+                    if (Array.isArray(json.npcs)) {
+                        syncNpcsList("adventure", json.npcs, true);
+                    }
+                    if (typeof player !== "undefined" && player) {
+                        sendLocalPlayerState(player, typeof scene === "string" ? scene : "adventure");
+                    }
+                    break;
+                }
+
+                case "player_joined": {
+                    const p = json.player;
+                    if (p && p.id && p.id !== net.clientId) {
+                        remotePlayers.set(p.id, new RemotePlayer(p));
+                    }
+                    break;
+                }
+
+                case "player_state": {
+                    const p = json.player;
+                    if (p && p.id && p.id !== net.clientId) {
+                        let rp = remotePlayers.get(p.id);
+                        if (!rp) {
+                            rp = new RemotePlayer(p);
+                            remotePlayers.set(p.id, rp);
+                        } else {
+                            rp.updateFromServer(p);
+                        }
+                    }
+                    break;
+                }
+
+                case "player_left": {
+                    if (json.id) remotePlayers.delete(json.id);
+                    break;
+                }
+
+                case "npcs_state": {
+                    const targetScene = json.scene || "adventure";
+                    if (targetScene === "adventure" || targetScene === scene) {
+                        syncNpcsList(targetScene, json.npcs, false);
+                    }
+                    break;
+                }
+
+                case "dungeon_state": {
+                    if (json.dungeon === scene) {
+                        if (Array.isArray(json.layout) && typeof layout !== "undefined") {
+                            layout = json.layout;
+                        }
+                        syncNpcsList(json.dungeon, json.npcs, true);
+                    }
+                    break;
+                }
+
+                case "enemy_hit": {
+                    const arr = getNpcArrayForScene(json.scene || "adventure");
+                    const idx = findNpcIndex(arr, json.id);
+                    if (idx !== -1) {
+                        const n = arr[idx];
+                        if (json.attackerId === net.clientId) {
+                            n.hp = Math.min(n.hp, json.hp);
+                        } else {
+                            n.hp = json.hp;
+                            n.hitFlash = 8;
+                            if (typeof json.kbX === "number" && json.kbX !== 0) n.aX = json.kbX;
+                            if (typeof json.kbY === "number" && json.kbY !== 0) n.aY = json.kbY;
+                            if (typeof json.x === "number") n.netTargetX = json.x;
+                            if (typeof json.y === "number") n.netTargetY = json.y;
+                        }
+                    }
+                    break;
+                }
+
+                case "enemy_died": {
+                    recentlyKilledLocally.delete(json.id);
+                    pendingHits.delete(json.id);
+
+                    const arr = getNpcArrayForScene(json.scene || "adventure");
+                    const idx = findNpcIndex(arr, json.id);
+                    if (idx !== -1) {
+                        arr.splice(idx, 1);
+                    }
+
+                    const participated =
+                        json.killerId === net.clientId ||
+                        (Array.isArray(json.participants) && json.participants.includes(net.clientId));
+
+                    if (participated && typeof player !== "undefined" && player) {
+                        if (json.gems) changeGems(json.gems);
+                        if (json.team === "enemy" && json.exp) {
+                            player.exp += json.exp;
+                        }
+                        if (json.scene === "adventure") {
+                            handleQuestKill(json.npcType);
+                        }
+                    }
+                    break;
+                }
+
+                case "dungeon_cleared": {
+                    if (scene === json.dungeon) {
+                        player.x = json.exitX;
+                        player.y = json.exitY;
+                        popUps.push(new popUp(
+                            "Doungen Cleared [+" + json.gems + " Gems]",
+                            canvas.width / 2 - random(-canvas.width / 6, canvas.width / 6),
+                            canvas.height / 2 + random(-canvas.height / 6, canvas.height / 6),
+                            50,
+                            300
+                        ));
+                        changeGems(json.gems);
+                        player.exp += json.exp;
+                        scene = "adventure";
+                        dNpcs = [];
+                        grass = [];
+                        for (let i = 0; i < 10; i++) {
+                            grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y]);
+                        }
+                        if (quest[0] == "C" && quest[1] == "l" && quest[6] == "3" && quest[8] == "D" && quest[9] == "o") {
+                            doungensCleared += 1;
+                            quest = "Clear 3 Doungens: " + doungensCleared + "/3";
+                            if (doungensCleared >= 3) {
+                                popUps.push(new popUp(
+                                    "Quest Complete [+2000000 Gems]",
+                                    canvas.width / 2 - random(-canvas.width / 6, canvas.width / 6),
+                                    canvas.height / 2 + random(-canvas.height / 6, canvas.height / 6),
+                                    50,
+                                    300
+                                ));
+                                changeGems(2000000);
+                                player.exp += 100000;
+                                quest = "None";
+                            }
+                        }
+                        sendLocalPlayerState(player, "adventure");
+                    }
+                    break;
+                }
+
+                case "spawn_projectile": {
+                    if (json.ownerId === net.clientId) break;
+                    if (normalizeRenderScene(json.scene) !== normalizeRenderScene(scene)) break;
+                    if (typeof projectile !== "function") break;
+
+                    if (json.burst) {
+                        for (let j = 0; j < 3; j++) {
+                            for (let i = -10; i < 10; i++) {
+                                let p = new projectile(json.x, json.y, json.r + (i * 0.1), "minigun", "ally");
+                                p.remote = true;
+                                projectiles.push(p);
+                            }
+                        }
+                    } else if (projectileStats && projectileStats[json.projType]) {
+                        let p = new projectile(json.x, json.y, json.r, json.projType, "ally");
+                        p.remote = true;
+                        projectiles.push(p);
+                    }
+                    break;
+                }
+
+                case "enemy_projectile": {
+                    if (normalizeRenderScene(json.scene) !== normalizeRenderScene(scene)) break;
+                    if (typeof projectile === "function" && projectileStats && projectileStats[json.projType]) {
+                        projectiles.push(new projectile(json.x, json.y, json.r, json.projType, json.team || "enemy"));
+                    }
+                    break;
+                }
+            }
+        });
+
+        net.connect();
+    }
+
+    window.mp = {
+        connect: connect,
+
+        isOnline: function() {
+            return Boolean(net && net.connected);
+        },
+
+        getClient: function() {
+            return net;
+        },
+
+        getDt: function() {
+            return Math.min(0.05, Math.max(0.001, (Date.now() - lastTickTime) / 1000));
+        },
+
+        getRemotePlayers: function(filterScene) {
+            const list = [];
+            const target = filterScene ? normalizeRenderScene(filterScene) : null;
+            remotePlayers.forEach(function(rp) {
+                if (!target || normalizeRenderScene(rp.scene) === target) {
+                    list.push(rp);
+                }
+            });
+            return list;
+        },
+
+        drawRemotePlayers: function(currentScene) {
+            const target = normalizeRenderScene(currentScene);
+            remotePlayers.forEach(function(rp) {
+                if (normalizeRenderScene(rp.scene) === target) {
+                    rp.draw();
+                }
+            });
+        },
+
+        enterDungeon: function(dungeonName) {
+            if (!net || !net.connected) return;
+            dNpcs = [];
+            projectiles = [];
+            net.send_packet({
+                type: "enter_dungeon",
+                dungeon: dungeonName
+            });
+        },
+
+        leaveDungeon: function(x, y) {
+            if (!net || !net.connected) return;
+            dNpcs = [];
+            net.send_packet({
+                type: "leave_dungeon",
+                x: x,
+                y: y
+            });
+        },
+
+        sendProjectile: function(currentScene, x, y, r, projType, burst) {
+            if (!net || !net.connected) return;
+            net.send_packet({
+                type: "spawn_projectile",
+                scene: normalizeRenderScene(currentScene),
+                x: Math.round(x * 10) / 10,
+                y: Math.round(y * 10) / 10,
+                r: Math.round(r * 1000) / 1000,
+                projType: projType,
+                burst: Boolean(burst)
+            });
+        },
+
+        sendSummonAlly: function(currentScene, summons) {
+            if (!net || !net.connected || !Array.isArray(summons) || summons.length === 0) return;
+            net.send_packet({
+                type: "summon_ally",
+                scene: normalizeRenderScene(currentScene),
+                summons: summons
+            });
+        },
+
+        reportEnemyHit: function(enemy, currentScene, dmg, kbX, kbY, effects) {
+            if (!enemy || !enemy.id || !dmg || dmg <= 0) return;
+            const now = Date.now();
+            enemy._lastLocalHitAt = now;
+            enemy.hitFlash = 8;
+
+            const isKill = enemy.hp <= 0;
+            if (isKill) {
+                recentlyKilledLocally.set(enemy.id, now);
+            }
+
+            if (!net || !net.connected) return;
+
+            let entry = pendingHits.get(enemy.id);
+            if (!entry) {
+                entry = {
+                    id: enemy.id,
+                    scene: normalizeRenderScene(currentScene),
+                    dmg: 0,
+                    kbX: 0,
+                    kbY: 0,
+                    effects: [],
+                    lastSentAt: 0
+                };
+                pendingHits.set(enemy.id, entry);
+            }
+            entry.dmg += dmg;
+            if (kbX || kbY) {
+                entry.kbX = kbX;
+                entry.kbY = kbY;
+            }
+            if (Array.isArray(effects) && effects.length > 0 && entry.effects.length < 4) {
+                for (let i = 0; i < effects.length; i++) {
+                    entry.effects.push(effects[i]);
+                }
+            }
+
+            // 0ms latency on first hit AND on killing blow; batch rapid continuous contact at ~28Hz
+            if (isKill || (now - entry.lastSentAt) >= 35) {
+                flushHitEntry(entry);
+                if (isKill) pendingHits.delete(enemy.id);
+            }
+        },
+
+        tick: function(localPlayer, currentScene) {
+            const now = Date.now();
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastTickTime) / 1000));
+            lastTickTime = now;
+
+            remotePlayers.forEach(function(rp) {
+                rp.update(dt);
+            });
+
+            if (net && net.connected) {
+                // Flush any batched rapid hits ready to send
+                pendingHits.forEach(function(entry, id) {
+                    if (entry.dmg > 0 && (now - entry.lastSentAt) >= 35) {
+                        flushHitEntry(entry);
+                    } else if (entry.dmg === 0 && (now - entry.lastSentAt) > 1000) {
+                        pendingHits.delete(id);
+                    }
+                });
+
+                if (localPlayer) {
+                    const activeWeapon = (localPlayer.inventory && localPlayer.inventory[localPlayer.selectedInventory]) || localPlayer.wepon || "Iron Sword";
+                    const urgent =
+                        currentScene !== lastSentScene ||
+                        activeWeapon !== lastSentWeapon ||
+                        localPlayer.armor !== lastSentArmor;
+                    if (urgent || (now - lastStateSentAt) >= 33) {
+                        sendLocalPlayerState(localPlayer, currentScene);
+                    }
+                }
+            }
+        },
+
+        drawHUD: function() {
+            const online = Boolean(net && net.connected);
+            const totalPlayers = online ? remotePlayers.size + 1 : 1;
+            const label = online
+                ? "Online: " + totalPlayers + "  |  Ping: " + net.ping + "ms"
+                : "Offline (Solo)";
+
+            ctx.font = "14px Arial";
+            const tw = ctx.measureText(label).width;
+            const boxW = tw + 30;
+            const boxH = 28;
+            // Positioned cleanly to the left of the Spell Book / Exit button at (canvas.width - 110, 10)
+            const bx = canvas.width - 122 - boxW;
+            const by = 10;
+
+            const hovered = mouseX >= bx && mouseX <= bx + boxW && mouseY >= by && mouseY <= by + boxH;
+            if (hovered && clicked && online && typeof prompt === "function") {
+                const chosen = prompt("Display name for friends:", selfDisplayName || "");
+                if (chosen && chosen.trim()) {
+                    selfDisplayName = chosen.trim().slice(0, 20);
+                    try { localStorage.setItem("mpName", selfDisplayName); } catch (e) {}
+                    net.send_packet({ type: "set_name", name: selfDisplayName });
+                }
+            }
+
+            fill(0, 0, 0, hovered ? 0.72 : 0.55);
+            rect(bx, by, boxW, boxH);
+
+            // Live status indicator dot
+            if (online) fill(40, 220, 40);
+            else fill(230, 180, 40);
+            ellipse(bx + 13, by + boxH / 2, 4.5, 4.5, 0);
+
+            fill(255, 255, 255);
+            textAlign("left");
+            text(label, bx + 23, by + 19, 14);
+        }
+    };
+})();

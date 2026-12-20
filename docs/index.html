@@ -1,25 +1,39 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Adventure Game Online — Multiplayer Action RPG</title>
-    <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Adventure Game</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: rgb(5, 5, 5);
+    }
+
+    canvas {
+      display: block;
+    }
+  </style>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 </head>
 
-<body>
-    <canvas id="canvi"></canvas>
-
-    <script src="network.js"></script>
-    <script src="shared/gameData.js"></script>
-    <script src="shared/dungeonGen.js"></script>
-    <script src="client/combat.js"></script>
-    <script src="client/renderer.js"></script>
-    <script src="client/ui.js"></script>
-    <script src="game.js"></script>
+<body oncontextmenu="return false">
+  <canvas id="canvi"></canvas>
+  <script src="network.js"></script>
+  <script src="setup.js"></script>
+  <script src="player.js"></script>
+  <script src="graphic.js"></script>
+  <script src="npcs.js"></script>
+  <script src="stats.js"></script>
+  <script src="spawn.js"></script>
+  <script src="projectiles.js"></script>
+  <script src="minigunupgrade.js"></script>
+  <script src="multiplayer.js"></script>
+  <script src="game.js"></script>
 </body>
 
 </html>

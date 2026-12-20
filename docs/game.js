@@ -1,844 +1,1749 @@
-/**
- * Adventure Game Online — Main Client Integrator
- *
- * Connects MultiplayerClient (`network.js`), GameData (`shared/gameData.js`),
- * DungeonGen (`shared/dungeonGen.js`), CombatEngine (`client/combat.js`),
- * WorldRenderer (`client/renderer.js`), and GameUI (`client/ui.js`) on `#canvi`.
- */
 
-(function () {
-    'use strict';
+// pop up function
+function popUp(txt, x, y, size, lifetime) {
+    this.txt = txt;
+    this.x = x;
+    this.y = y;
+    this.aX = (random(-100, 100)/100);
+    this.aY = (random(0, 700)/100);
+    this.size = size;
+    this.lifeTime = lifetime
+};
+popUp.prototype.draw = function() {
+    fill(25, 25, 25, this.lifeTime/100);
+    text(this.txt, this.x, this.y, this.size);
+};
+popUp.prototype.update = function() {
+    this.lifeTime-=1;
+    this.y-=this.aY;
+    this.x+=this.aX;
+    this.aX*=0.95;
+    this.aY*=0.95;
+};
 
-    const canvas = document.getElementById('canvi');
-    const ctx = canvas.getContext('2d');
-
-    const GD = window.GameData;
-    const DG = window.DungeonGen;
-    const CE = window.CombatEngine;
-    const WR = window.WorldRenderer;
-    const UI = window.GameUI;
-
-    const server = new MultiplayerClient();
-    window.server = server;
-
-    // Optional purchase SFX (original adventuregame buy.mp3)
-    const buyAudio = new Audio('buy.mp3');
-    buyAudio.volume = 0.45;
-    function playBuySound() {
-        try {
-            buyAudio.currentTime = 0;
-            buyAudio.play().catch(() => {});
-        } catch (_err) {}
-    }
-
-    // =========================================================
-    // VIEWPORT & CAMERA STATE
-    // =========================================================
-
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const camera = { x: 0, y: 0, zoom: 1, shakeX: 0, shakeY: 0 };
-
-    function resize() {
-        width = window.innerWidth;
-        height = window.innerHeight;
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-
-    window.addEventListener('resize', resize);
-    resize();
-
-    // =========================================================
-    // CORE CLIENT STATE
-    // =========================================================
-
-    let screen = 'browser'; // 'browser' | 'lobby' | 'game'
-    let lobbies = [];
-    let currentLobby = null;
-
-    const account = {
-        loggedIn: false,
-        username: null
-    };
-
-    const ui = UI.createUIState();
-    const combat = CE.createCombatState();
-    window.combatState = combat;
-
-    // Load saved localStorage profile immediately for seamless guest persistence
-    let localSaveKey = CE.SaveManager.DEFAULT_KEY;
-    let profile = CE.SaveManager.loadLocal(localSaveKey) || CE.SaveManager.createDefaultProfile();
-    let derivedStats = CE.computeClientStats(profile);
-
-    // Current generated world geometry (Overworld or active Dungeon)
-    let worldSeed = 42;
-    let currentZone = 'overworld';
-    let overworldGeom = DG.generateOverworld(worldSeed);
-    let activeWorld = overworldGeom;
-    const dungeonCache = new Map();
-
-    // Spell & consumable client cooldown timers (synced visually with hotbar)
-    const spellCooldowns = [0, 0, 0, 0];
-    let consumableCooldown = 0;
-    let localAutosaveTimer = 0;
-
-    // Input state
-    const keys = Object.create(null);
-    const mouse = { x: width / 2, y: height / 2, down: false, justPressed: false };
-    let dashJustPressed = false;
-
-    function getDungeonGeometry(dungeonId, seed) {
-        const key = `${dungeonId}_${seed}`;
-        if (!dungeonCache.has(key)) {
-            dungeonCache.set(key, DG.generateDungeon(dungeonId, seed));
+// rectangular button
+function button(x, y, w, h, col, d, txt) {
+    fill(0, 0, 0);
+    rect(x - 3, y - 3, w + 6, h + 6);
+    if(mouseX > x && mouseY > y && mouseX < x + w && mouseY < y + h) {
+        fill(col[0] + 10, col[1] + 10, col[2] + 10)
+        if(clicked) {
+            d();
         }
-        return dungeonCache.get(key);
+    } else {
+        fill(col[0], col[1], col[2])
     }
+    rect(x, y, w, h);
+    fill(255, 255, 255);
+    textAlign("center")
+    text(txt[0], x + w/2, y + h/2 + txt[1]/2 - 3, txt[1]);
+};
 
-    function switchZone(zoneId, seed, spawnPos) {
-        currentZone = zoneId || 'overworld';
-        if (currentZone === 'overworld') {
-            if (seed && seed !== worldSeed) {
-                worldSeed = seed;
-                overworldGeom = DG.generateOverworld(worldSeed);
-            }
-            activeWorld = overworldGeom;
-        } else {
-            activeWorld = getDungeonGeometry(currentZone, seed || worldSeed);
+function spellButton(x, y, inv, name, cost) {
+  if(player.spellInventory[inv] == "None") {
+      button((canvas.width/2 * x) + 20, 150 + (70 * y), canvas.width/2 - 35, 50, [102, 51, 0], function() {
+          if(gems >= cost) {
+              changeGems(-cost)
+              popUps.push(new popUp("Skill Learned", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+              player.spellInventory[inv] = name;
+              buy.play();
+          }
+      }, [name + " [" + cost + " Gems]", 20]);
+    } else {
+      button((canvas.width/2 * x) + 20, 150 + (70 * y), canvas.width/2 - 35, 50, [102, 51, 0], function() {
+        popUps.push(new popUp("Skill Already Learned", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+        player.spellInventory[inv] = name;
+      }, [name + " [LEARNED]", 20]);
+    }
+}
+// collision function
+function collisionRect(x, y, w, h, t) {
+  if(t.x + t.size > x && t.x - t.size < x + w && t.y + t.size > y && t.y - t.size < y + h) {
+      t.x -= t.aX;
+      t.y -= t.aY;
+      if(!(t.x + t.size < x + t.spd * 2 || t.x - t.size > x + w - t.spd * 2)) {
+          if(t.y < y + h/2) {
+              t.y = y - t.size;
+          } else {
+              t.y = y + h + t.size;
+          }
+      }
+      if(!(t.y + t.size < y + t.spd * 2 || t.y - t.size > y + h - t.spd * 2)) {
+          if(t.x < x + w/2) {
+              t.x = x - t.size;
+          } else {
+              t.x = x + w + t.size;
+          }
+      }
+  }
+}
+function collideRect(x, y, w, h, t, loop) {
+    if(loop) {
+      for(let i = 0; i < t.length; i++) {
+        collisionRect(x, y, w, h, t[i])
+      }
+    } else {
+      collisionRect(x, y, w, h, t)
+    }
+};
+for(var i = 0; i < 10; i+=1) {
+    grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+}
+function wall(x, y, w, h) {
+  rect(x - cam.x, y - cam.y, w, h);
+  collideRect(x, y, w, h, player);
+  collideRect(x, y, w, h, dNpcs, true);
+  collideRect(x, y, w, h, npcs, true)
+}
+function tpingblock(x, y, w, h, t) {
+  if(t.x > x && t.x < x + w && t.y > y && t.y < y + h) {
+      t.inDungeon = true;
+  }
+}
+function tpblock(x, y, w, h) {
+  //fill(0, 0, 0)
+  tpingblock(x, y, w, h, player)
+  for(let i = 0; i < dNpcs.length; i++) {
+    tpingblock(x, y, w, h, dNpcs[i])
+  }
+  for(let i = 0; i < npcs.length; i++) {
+    tpingblock(x, y, w, h, npcs[i])
+  }
+}
+function building(x, y) {
+  fill(0, 0, 0);
+  wall(x, y, 200, 175);
+  rect(x - 3 - cam.x, y - 3 - cam.y, 206, 205);
+  rect(x + 37 - cam.x, y - 13 - cam.y, 46, 156);
+  rect(x + 117 - cam.x, y - 13 - cam.y, 46, 156);
+  rect(x + 77 - cam.x, y - 23 - cam.y, 46, 156);
+  fill(100, 50, 12);
+  rect(x - cam.x, y + 100 - cam.y, 200, 50);
+  fill(115, 59, 22);
+  rect(x - cam.x, y - cam.y, 40, 150);
+  rect(x + 160 - cam.x, y - cam.y, 40, 150);
+  fill(120, 64, 27)
+  rect(x + 40 - cam.x, y - 10 - cam.y, 40, 150);
+  rect(x + 120 - cam.x, y - 10 - cam.y, 40, 150);
+  fill(125, 69, 32)
+  rect(x + 80 - cam.x, y - 20 - cam.y, 40, 150);
+  fill(105, 55, 17)
+  rect(x - cam.x, y + 149 - cam.y, 200, 50);
+  fill(0, 0, 0);
+  ellipse(x + 50 - cam.x, y + 190 - cam.y, 23, 23, 0);
+  fill(0, 0, 200);
+  ellipse(x + 50 - cam.x, y + 190 - cam.y, 20, 20, 0);
+}
+function dungeon(x, y, color, to) {
+  fill(color[0], color[1], color[2])
+  arc(x - cam.x, y - cam.y, 150, 150, -Math.PI, 0);
+  fill(0, 0, 0)
+  arc(x - cam.x, y - cam.y, 90, 90, -Math.PI, 0);
+  fill(0, 0, 0, 0.2)
+  arc(x - cam.x, y - cam.y, 95, 95, -Math.PI, 0);
+  arc(x - cam.x, y - cam.y, 100, 100, -Math.PI, 0);
+  arc(x - cam.x, y - cam.y, 105, 105, -Math.PI, 0);
+  if(dist(x, y + 50, player.x, player.y) < 200) {
+      textAlign("center")
+      fill(0, 0, 0);
+      text("Spacebar to enter " + to, canvas.width/2, canvas.height - 30, 30)
+      if(keys[32]) {
+          scene = to
+          player.x = 0;
+          player.y = 0;
+          dNpcs = [];
+          if(window.mp && window.mp.isOnline()) {
+              window.mp.enterDungeon(to);
+          } else {
+              loadDungeon(to)
+          }
+      }
+  } 
+}
+function runDungeon() {
+  let online = window.mp && window.mp.isOnline();
+  textAlign("center");
+  for(var i = dNpcs.length - 1; i >= 0; i-=1) {
+      if(dNpcs[i].x - cam.x >= -dNpcs[i].size && dNpcs[i].y - cam.y >= -dNpcs[i].size && dNpcs[i].x - cam.x <= canvas.width + dNpcs[i].size && dNpcs[i].y - cam.y <= canvas.height + dNpcs[i].size) {
+          dNpcs[i].draw();
+      }
+      dNpcs[i].update();
+      if(!online) {
+          for(var j = 0; j < dNpcs.length; j+=1) {
+              if(i !== j) {
+                  dNpcs[i].collide(dNpcs[j], i, j)
+              }
+          }
+      }
+      if(dNpcs[i].hp <= 0) {
+          if(!online) {
+              changeGems(dNpcs[i].gems);
+              if(dNpcs[i].team === "enemy") {
+                  player.exp+=dNpcs[i].exp;
+              }
+          }
+          dNpcs.splice(i, 1);
+          continue;
+      }
+      if(!online && !dNpcs[i].inDungeon) {
+        dNpcs[i].x = dNpcs[i].spawnX;
+        dNpcs[i].y = dNpcs[i].spawnY;
+      }
+      dNpcs[i].inDungeon = false;
+  }
+  for(var i = projectiles.length - 1; i >= 0; i-=1) {
+      projectiles[i].draw();
+      projectiles[i].update();
+      for(var j = 0; j < dNpcs.length; j+=1) {
+          projectiles[i].collide(dNpcs[j])
+      }
+      projectiles[i].collide(player);
+      if(projectiles[i].life <= 0) {
+          projectiles.splice(i, 1)
+      }
+  }
+  textAlign("center");
+  for(var i = popUps.length - 1; i >= 0; i-=1) {
+      popUps[i].draw();
+      popUps[i].update();
+      if(popUps[i].lifeTime <= 0) {
+          popUps.splice(i, 1);
+      }
+  }
+  if(window.mp) {
+      window.mp.drawRemotePlayers(scene);
+  }
+  player.draw();
+  cam = {
+      x: lerp(cam.x, player.x - canvas.width/2, 0.04),
+      y: lerp(cam.y, player.y - canvas.height/2, 0.04),
+  }
+  if(!online && eD <= 0) {
+      player.x = -18550;
+      player.y = 0;
+      popUps.push(new popUp("Doungen Cleared [+50000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+      changeGems(50000);
+      player.exp+=1000;
+      scene = "adventure";
+      grass = [];
+      for(var i = 0; i < 10; i+=1) {
+          grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+      }
+      if(quest[0] == "C" && quest[1] == "l" && quest[6] == "3" && quest[8] == "D" && quest[9] == "o") {
+          doungensCleared+=1;
+          quest = "Clear 3 Doungens: " + doungensCleared + "/" + "3"
+          if(doungensCleared >= 3) {
+              popUps.push(new popUp("Quest Complete [+200000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+              changeGems(200000);
+              quest = "None";
+          }
+      }
+  }
+  if(player.hp <= 0) {
+      player.x = 200;
+      player.y = 0;
+      player.hp = player.maxHp;
+      scene = "adventure"
+      if(online) window.mp.leaveDungeon(200, 0);
+      grass = [];
+      for(var i = 0; i < 10; i+=1) {
+          grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+      }
+  }
+}
+function room(x, y, w, h, exit) {
+  tpblock(x, y, w, h)
+  if(exit[0]) {
+    wall(x - 100, y - 100, w/2, 100);
+    wall(x + w/2 + 100, y - 100, w/2, 100);
+    tpblock(x + w/2 - 100, y - 100, 200, 100)
+  } else {
+    wall(x - 100, y - 100, w + 200, 100);
+  }
+  if(exit[1]) {
+    wall(x - 100, y, 100, h/2 - 100);
+    wall(x - 100, y + h/2 + 100, 100, h/2 - 100);
+    tpblock(x - 100, y + h/2 - 100, 100, 200)
+  } else {
+    wall(x - 100, y, 100, h)
+  }
+  if(exit[2]) {
+    wall(x + w, y, 100, h/2 - 100);
+    wall(x + w, y + h/2 + 100, 100, h/2);
+    tpblock(x + w, y + h/2 - 100, 100, 200)
+  } else {
+    wall(x + w, y, 100, h);
+  }
+  if(exit[3]) {
+    wall(x - 100, y + h, w/2, 100);
+    wall(x + w/2 + 100, y + h, w/2 - 100, 100);
+    tpblock(x + w/2 + 100, y + h, 200, 100)
+  } else {
+    wall(x - 100, y + h, w + 200, 100);
+  }
+}
+// top
+// left
+// right
+// bottom
+let layouts = {
+  "Desert Dungeon": [
+    [0, 1, 1, 3, 2, 3, -1],
+    [3, 3, 3, 2, 2, 2, -1]
+  ],
+  "Snow Dungeon": [
+    [0, 1, 1, 3, 2, 3, -1],
+    [3, 3, 3, 2, 2, 2, -1]
+  ],
+  "Elf Dungeon": [
+    [0, 1, 1, 3, 2, 3, -1],
+    [3, 3, 3, 2, 2, 2, -1]
+  ],
+  "Molten Dungeon": [
+    [0, 1, 1, 3, 2, 3, -1],
+    [3, 3, 3, 2, 2, 2, -1]
+  ],
+};
+let layout = [0, 1, 1, 3, 2, 3, -1]
+function spawnDungeonNpc(x, y, t, team, i) {
+  let newNpc = new npc(x, y, t, team);
+  newNpc.spawnX = x;
+  newNpc.spawnY = y;
+  newNpc.spawnRoom = i
+  dNpcs.push(newNpc)
+}
+function loadDungeon(to) {
+  layout = layouts[to][round(random(0, layouts[to].length - 1))]
+  let spawnX = 0;
+  let spawnY = 0;
+  switch(to) {
+    case "Desert Dungeon":
+      spawnX = 0;
+      spawnY = 0;
+      for(let i = 0; i < layout.length; i++) {
+        if(layout[i] === 0) {
+          spawnY-=800;
+        } else if(layout[i] === 1) {
+          spawnX-=800;
+        } else if(layout[i] === 2) {
+          spawnX+=800;
+        } else if(layout[i] === 3) {
+          spawnY+=800;
         }
-
-        const spawn = spawnPos || (activeWorld.spawn ? activeWorld.spawn : { x: 0, y: 140 });
-        CE.resetZoneState(combat, spawn, currentZone, currentZone === 'overworld' ? null : currentZone);
-        camera.x = combat.player.x;
-        camera.y = combat.player.y;
-    }
-
-    function saveProgressLocally() {
-        const key = account.loggedIn && account.username
-            ? `mp_adv_acc_${account.username.toLowerCase()}`
-            : localSaveKey;
-        CE.SaveManager.saveLocal(key, profile);
-    }
-
-    // =========================================================
-    // ACTION DISPATCHER PASSED TO UI
-    // =========================================================
-
-    function triggerSpellSlot(slotIndex) {
-        if (screen !== 'game' || ui.activeModal || combat.player.dead) return;
-        const equipped = Array.isArray(profile.equippedSpells) ? profile.equippedSpells : [];
-        const spellId = equipped[slotIndex];
-        if (!spellId) return;
-        const def = GD.SPELLS[spellId];
-        if (!def) return;
-        if (spellCooldowns[slotIndex] > 0) return;
-
-        const manaCost = Math.max(1, Math.round(def.manaCost * (derivedStats.manaCostMult || 1)));
-        if (combat.player.mana < manaCost) {
-            UI.addToast(ui, 'Not enough Mana!', '#60a5fa', 1.4);
-            return;
+        if(i === 0) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+        } else if(i === 1) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Goblin", "enemy")
+        } else if(i === 2) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+        } else if(i === 3) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Goblin", "enemy", i)
+        } else if(i === 4) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+        } else if(i === 5) {
+          spawnDungeonNpc(spawnX + 100, spawnY + 100, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY - 100, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY + 100, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Goblin", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY, "Dungeon Goblin Boss", "enemy", i)
         }
-
-        const cd = Math.max(0.08, def.cooldown * (derivedStats.spellCdMult || 1));
-        spellCooldowns[slotIndex] = cd;
-        combat.player.mana = Math.max(0, combat.player.mana - manaCost);
-
-        server.send_packet({
-            type: 'cast_spell',
-            slot: slotIndex,
-            spellId,
-            angle: combat.player.aimAngle
-        });
-    }
-
-    function triggerQuickConsumable(kind) {
-        if (screen !== 'game' || combat.player.dead || consumableCooldown > 0) return;
-        const cons = profile.consumables || {};
-        let itemId = null;
-        if (kind === 'hp') {
-            if ((cons.health_potion || 0) > 0) itemId = 'health_potion';
-            else if ((cons.bandage || 0) > 0) itemId = 'bandage';
-            else if ((cons.elixir || 0) > 0) itemId = 'elixir';
-        } else if (kind === 'mana') {
-            if ((cons.mana_potion || 0) > 0) itemId = 'mana_potion';
-            else if ((cons.elixir || 0) > 0) itemId = 'elixir';
-        } else if ((cons[kind] || 0) > 0) {
-            itemId = kind;
+      }
+    break;
+    case "Snow Dungeon":
+      spawnX = 0;
+      spawnY = -0;
+      for(let i = 0; i < layout.length; i++) {
+        if(layout[i] === 0) {
+          spawnY-=800;
+        } else if(layout[i] === 1) {
+          spawnX-=800;
+        } else if(layout[i] === 2) {
+          spawnX+=800;
+        } else if(layout[i] === 3) {
+          spawnY+=800;
         }
-
-        if (!itemId) {
-            UI.addToast(ui, kind === 'mana' ? 'No Mana Potions left!' : 'No Healing items left!', '#fbbf24', 1.6);
-            return;
+        if(i === 0) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+        } else if(i === 1) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Snowman", "enemy")
+        } else if(i === 2) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+        } else if(i === 3) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Snowman", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Snowman", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Snowman", "enemy", i)
+        } else if(i === 4) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY, "Dungeon Snowman", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY, "Dungeon Snowman", "enemy", i)
+        } else if(i === 5) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Yeti", "enemy", i)
+          spawnDungeonNpc(spawnX + 100, spawnY + 100, "Dungeon Snowman", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY - 100, "Dungeon Snowman", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY + 100, "Dungeon Snowman", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Snowman", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY, "Dungeon Molten Boss", "enemy", i)
         }
-        const def = GD.CONSUMABLES[itemId];
-        consumableCooldown = def ? (def.cooldown || 3) : 3;
-        server.send_packet({ type: 'use_consumable', itemId });
+      }
+    break;
+    case "Elf Dungeon":
+      spawnX = 0;
+      spawnY = -0;
+      for(let i = 0; i < layout.length; i++) {
+        if(layout[i] === 0) {
+          spawnY-=800;
+        } else if(layout[i] === 1) {
+          spawnX-=800;
+        } else if(layout[i] === 2) {
+          spawnX+=800;
+        } else if(layout[i] === 3) {
+          spawnY+=800;
+        }
+        if(i === 0) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+        } else if(i === 1) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Elf", "enemy")
+        } else if(i === 2) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+        } else if(i === 3) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Elf", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Elf", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Elf", "enemy", i)
+        } else if(i === 4) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY, "Dungeon Elf", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY, "Dungeon Elf", "enemy", i)
+        } else if(i === 5) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Elf Warrior", "enemy", i)
+          spawnDungeonNpc(spawnX + 100, spawnY + 100, "Dungeon Elf", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY - 100, "Dungeon Elf", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY + 100, "Dungeon Elf", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Elf", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY, "Dungeon Elf Boss", "enemy", i)
+        }
+      }
+    break;
+    case "Molten Dungeon":
+      spawnX = 0;
+      spawnY = -0;
+      for(let i = 0; i < layout.length; i++) {
+        if(layout[i] === 0) {
+          spawnY-=800;
+        } else if(layout[i] === 1) {
+          spawnX-=800;
+        } else if(layout[i] === 2) {
+          spawnX+=800;
+        } else if(layout[i] === 3) {
+          spawnY+=800;
+        }
+        if(i === 0) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+        } else if(i === 1) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Molten Monster", "enemy")
+        } else if(i === 2) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+        } else if(i === 3) {
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+        } else if(i === 4) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY, "Dungeon Molten Monster", "enemy", i)
+        } else if(i === 5) {
+          spawnDungeonNpc(spawnX + 50, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY + 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX + 100, spawnY + 100, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY - 100, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX - 100, spawnY + 100, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX + 50, spawnY - 50, "Dungeon Molten Monster", "enemy", i)
+          spawnDungeonNpc(spawnX, spawnY, "Dungeon Molten Boss", "enemy", i)
+        }
+      }
+    break;
+  }
+}
+let loadingDungeon = false;
+function oppositeDir(dir) {
+  if(dir === 0) {
+    return 3;
+  }
+  if(dir === 1) {
+    return 2;
+  }
+  if(dir === 2) {
+    return 1;
+  }
+  if(dir === 3) {
+    return 0;
+  }
+}
+function desertDungeon() {
+  fill(60, 40, 40);
+  rect(0, 0, canvas.width, canvas.height);
+  fill(100, 60, 60);
+  let x = -400;
+  let y = -400;
+  let dir = layout[0];
+  let pastDir = layout[0];
+  for(let i = 0; i < layout.length; i++) {
+    roomExits = [false, false, false, false];
+    dir = layout[i]
+    pastDir = oppositeDir(layout[i - 1])
+    roomExits[dir] = true;
+    roomExits[pastDir] = true;
+    for(let j = 0; j < dNpcs.length; j++) {
+      if(dNpcs[j].spawnRoom + 1 === i && i > 0) {
+        roomExits[dir] = false;
+      }
     }
-
-    function selectHotbarSlot(slot) {
-        if (slot !== 'weapon' && slot !== 'pickaxe' && slot !== 'axe') return;
-        combat.player.activeSlot = slot;
-        server.send_packet({ type: 'select_slot', slot });
+    room(x, y, 800, 800, roomExits)
+    if(dir === 0) {
+      y-=800;
+    } else if(dir === 1) {
+      x-=800;
+    } else if(dir === 2) {
+      x+=800;
+    } else if(dir === 3) {
+      y+=800;
     }
+  }
+  //room(-1200, -400, 800, 800, [false, true, false, true])
+  runDungeon();
+}
+function snowDungeon() {
+  fill(60, 40, 40);
+  rect(0, 0, canvas.width, canvas.height);
+  fill(100, 60, 60);
+  let x = -400;
+  let y = -400;
+  let dir = layout[0];
+  let pastDir = layout[0];
+  for(let i = 0; i < layout.length; i++) {
+    roomExits = [false, false, false, false];
+    dir = layout[i]
+    pastDir = oppositeDir(layout[i - 1])
+    roomExits[dir] = true;
+    roomExits[pastDir] = true;
+    for(let j = 0; j < dNpcs.length; j++) {
+      if(dNpcs[j].spawnRoom + 1 === i && i > 0) {
+        roomExits[dir] = false;
+      }
+    }
+    room(x, y, 800, 800, roomExits)
+    if(dir === 0) {
+      y-=800;
+    } else if(dir === 1) {
+      x-=800;
+    } else if(dir === 2) {
+      x+=800;
+    } else if(dir === 3) {
+      y+=800;
+    }
+  }
+  //room(-1200, -400, 800, 800, [false, true, false, true])
+  runDungeon();
+}
+// enery thing
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    fill(46, 135, 30)
+    rect(0, 0, canvas.width, canvas.height)
+    switch(scene) {
+        case "adventure":
+            setting();
 
-    function tryWorldInteract() {
-        if (screen !== 'game' || ui.activeModal || combat.player.dead) return false;
-        const px = combat.player.x;
-        const py = combat.player.y;
+            dungeon(-18550, 0, [120, 105, 75], "Desert Dungeon")
+            
+            dungeon(16550, 0, [205, 205, 245], "Snow Dungeon")
 
-        if (currentZone === 'overworld') {
-            // 1. Check Town NPCs
-            let nearestNpc = null;
-            let bestDist = 115;
-            for (let i = 0; i < GD.TOWN_NPCS.length; i += 1) {
-                const npc = GD.TOWN_NPCS[i];
-                const d = Math.hypot(px - npc.x, py - npc.y);
-                if (d < bestDist) {
-                    bestDist = d;
-                    nearestNpc = npc;
+            dungeon(0, -19550, [51, 102, 0], "Elf Dungeon")
+
+            dungeon(0, 17550, [255, 102, 0], "Molten Dungeon")
+
+            fill(0, 0, 0);
+            rect(-233 - cam.x, -647 - cam.y, 66, 556);
+            rect(-233 - cam.x, -703 - cam.y, 1006, 67);
+            rect(-233 - cam.x, 97 - cam.y, 66, 557);
+            rect(-233 - cam.x, 597 - cam.y, 1006, 67);
+            rect(766 - cam.x, -703 - cam.y, 66, 1366);
+            rect(-233 - cam.x, 657 - cam.y, 1065, 106);
+            rect(-173 - cam.x, -643 - cam.y, 946, 106);
+            rect(-233 - cam.x, -153 - cam.y, 66, 106);
+            fill(105, 59, 17);
+            wall(-230, -650, 60, 575, player)
+            wall(-230, 100, 60, 550, player)
+            wall(-230, 600, 1059, 130, player);
+            wall(-230, -700, 1000, 130, player)
+            wall(770, -700, 60, 1360, player);
+            fill(95, 49, 7);
+            rect(-230 - cam.x, 660 - cam.y, 1059, 100);
+            rect(-170 - cam.x, -640 - cam.y, 940, 100);
+            rect(-230 - cam.x, -150 - cam.y, 60, 100);
+
+            if(dist(100, 80, player.x, player.y) < 100 && !talking) {
+                textAlign("center")
+                fill(0, 0, 0);
+                text("Spacebar to talk to Bob the Gaurd", canvas.width/2, canvas.height - 30, 30)
+                if(keys[32]) {
+                    talking = true;
+                    if(player.upgrades < 10) {
+                        talkingTo = "Gaurd 1"
+                    } else if(player.upgrades >= 10) {
+                        talkingTo = "Gaurd 2"
+                    }else if(player.upgrades >= 40) {
+                        talkingTo = "Gaurd 3"
+                    }
+                }
+            } 
+            building(50, -125)
+
+            if(dist(350, 80, player.x, player.y) < 100) {
+                textAlign("center")
+                fill(0, 0, 0);
+                text("Spacebar to buy with Todd", canvas.width/2, canvas.height - 30, 30)
+                if(keys[32]) {
+                    scene = "shop"
                 }
             }
-            if (nearestNpc) {
-                UI.openModal(ui, 'shop', { npcId: nearestNpc.id });
-                return true;
-            }
+            building(300, -125)
 
-            // 2. Check Dungeon Portals
-            const portals = activeWorld.portals || [];
-            for (let i = 0; i < portals.length; i += 1) {
-                const p = portals[i];
-                if (Math.hypot(px - p.x, py - p.y) < (p.r || 64) + 55) {
-                    server.send_packet({ type: 'enter_dungeon', dungeonId: p.dungeonId });
-                    return true;
+            if(dist(100, -220, player.x, player.y) < 100) {
+                textAlign("center")
+                fill(0, 0, 0);
+                text("Spacebar to buy with Zeminia", canvas.width/2, canvas.height - 30, 30)
+                if(keys[32]) {
+                    scene = "enchant"
                 }
             }
-        } else if (activeWorld.exitPortal) {
-            const ep = activeWorld.exitPortal;
-            if (Math.hypot(px - ep.x, py - ep.y) < (ep.r || 52) + 58) {
-                server.send_packet({ type: 'exit_dungeon' });
-                return true;
-            }
-        }
-        return false;
-    }
+            building(50, -425)
 
-    const uiActions = {
-        sendPacket(packet) {
-            if (!packet || typeof packet !== 'object') return;
-            // Attach localStorage save when joining or creating account so progress carries over
-            if (packet.type === 'account_register' || packet.type === 'join_lobby') {
-                packet = Object.assign({}, packet, { saveData: profile });
-            }
-            if (packet.type === 'select_slot' && packet.slot) {
-                combat.player.activeSlot = packet.slot;
-            }
-            if (packet.type === 'buy_item' || packet.type === 'craft_item' || packet.type === 'sell_item' || packet.type === 'sell_all_drops') {
-                playBuySound();
-            }
-            server.send_packet(packet);
-        },
-        playBuySound,
-        playClickSound() {},
-        closeModal() {
-            UI.closeModal(ui);
-        },
-        onSelectHotbar(slot) {
-            selectHotbarSlot(slot);
-        },
-        onCastSpell(slotIndex) {
-            triggerSpellSlot(slotIndex);
-        },
-        onUseConsumable(itemId) {
-            triggerQuickConsumable(itemId);
-        },
-        onDash() {
-            dashJustPressed = true;
-        },
-        onRecallTown() {
-            server.send_packet({ type: 'recall_town' });
-        },
-        onReturnToLobby() {
-            saveProgressLocally();
-            server.send_packet({ type: 'return_to_lobby' });
-        },
-        onGuestLogout() {
-            account.loggedIn = false;
-            account.username = null;
-            server.send_packet({ type: 'account_logout' });
-        }
-    };
-
-    // =========================================================
-    // DOM INPUT LISTENERS
-    // =========================================================
-
-    canvas.addEventListener('pointermove', (e) => {
-        mouse.x = e.clientX;
-        mouse.y = e.clientY;
-        UI.handlePointerMove(ui, mouse.x, mouse.y);
-    });
-
-    canvas.addEventListener('pointerdown', (e) => {
-        mouse.x = e.clientX;
-        mouse.y = e.clientY;
-
-        const consumed = UI.handlePointerDown(ui, mouse.x, mouse.y, uiActions);
-        if (consumed) return;
-
-        if (screen === 'game' && !ui.activeModal && e.button === 0) {
-            mouse.down = true;
-            mouse.justPressed = true;
-        }
-    });
-
-    window.addEventListener('pointerup', () => {
-        mouse.down = false;
-        UI.handlePointerUp(ui);
-    });
-
-    canvas.addEventListener('wheel', (e) => {
-        if (screen !== 'game' || ui.activeModal || ui.chatOpen) {
-            e.preventDefault();
-            UI.handleWheel(ui, e.deltaY);
-        }
-    }, { passive: false });
-
-    window.addEventListener('keydown', (e) => {
-        const consumed = UI.handleKeyDown(ui, e, uiActions);
-        if (consumed) return;
-
-        const k = e.key.toLowerCase();
-        keys[k] = true;
-        keys[e.code] = true;
-
-        if (screen !== 'game' || ui.activeModal) return;
-
-        if (e.key === 'Shift' && !e.repeat) {
-            dashJustPressed = true;
-        } else if (k === '1') {
-            selectHotbarSlot('weapon');
-        } else if (k === '2') {
-            selectHotbarSlot('pickaxe');
-        } else if (k === '3') {
-            selectHotbarSlot('axe');
-        } else if (k === 'e') {
-            triggerSpellSlot(0);
-        } else if (k === 'q') {
-            triggerSpellSlot(1);
-        } else if (k === 'f') {
-            triggerSpellSlot(2);
-        } else if (k === 't') {
-            triggerSpellSlot(3);
-        } else if (k === 'b' && !e.repeat) {
-            triggerQuickConsumable('hp');
-        } else if (k === 'n' && !e.repeat) {
-            triggerQuickConsumable('mana');
-        } else if (k === 'h' && !e.repeat) {
-            server.send_packet({ type: 'recall_town' });
-        } else if (e.code === 'Space' && !e.repeat) {
-            e.preventDefault();
-            tryWorldInteract();
-        }
-    });
-
-    window.addEventListener('keyup', (e) => {
-        keys[e.key.toLowerCase()] = false;
-        keys[e.code] = false;
-    });
-
-    window.addEventListener('blur', () => {
-        for (const k in keys) keys[k] = false;
-        mouse.down = false;
-    });
-
-    // =========================================================
-    // NETWORK HANDLERS (`MultiplayerClient`)
-    // =========================================================
-
-    server.on('connect', () => {
-        server.send_packet({ type: 'get_lobbies' });
-        if (!account.loggedIn && profile) {
-            server.send_packet({ type: 'load_profile', saveData: profile });
-        }
-    });
-
-    server.on('disconnect', () => {
-        saveProgressLocally();
-        currentLobby = null;
-        screen = 'browser';
-        ui.activeTrade = null;
-        ui.tradeInvite = null;
-        UI.closeModal(ui);
-        UI.addToast(ui, 'Disconnected from server. Reconnecting...', '#f87171', 4);
-    });
-
-    function mapServerTradeToUI(t) {
-        if (!t) return null;
-        const selfId = server.clientId;
-        const amA = t.aId === selfId;
-        const partnerId = amA ? t.bId : t.aId;
-        const partnerName = amA ? t.bName : t.aName;
-        const offers = t.offers || {};
-        const locked = t.locked || {};
-        return {
-            tradeId: t.tradeId,
-            status: t.status,
-            partnerId,
-            partnerName,
-            myOffer: offers[selfId] || { gold: 0, materials: {}, runes: {} },
-            partnerOffer: offers[partnerId] || { gold: 0, materials: {}, runes: {} },
-            myLocked: Boolean(locked[selfId]),
-            partnerLocked: Boolean(locked[partnerId])
-        };
-    }
-
-    function applyServerProfile(newProfile, hp, mana, stamina) {
-        if (newProfile && typeof newProfile === 'object') {
-            profile = newProfile;
-            derivedStats = CE.computeClientStats(profile);
-            combat.player.maxHp = derivedStats.maxHp;
-            combat.player.maxMana = derivedStats.maxMana;
-            combat.player.maxStamina = derivedStats.maxStamina;
-            saveProgressLocally();
-        }
-        if (typeof hp === 'number') combat.player.hp = hp;
-        if (typeof mana === 'number') combat.player.mana = mana;
-        if (typeof stamina === 'number') combat.player.stamina = stamina;
-    }
-
-    server.on_recieve((json) => {
-        const type = json.type;
-
-        if (type === 'welcome') {
-            if (json.client?.name && !ui.inputs.name) {
-                ui.inputs.name = json.client.name;
-            }
-            return;
-        }
-
-        // --- ACCOUNT AUTH ---
-        if (type === 'auth_result') {
-            if (json.mode === 'logout') {
-                account.loggedIn = false;
-                account.username = null;
-                ui.accountStatus = 'Switched to Guest (LocalStorage Auto-Save)';
-                ui.accountStatusColor = '#94a3b8';
-                UI.addToast(ui, 'Logged out — using LocalStorage save.', '#94a3b8', 2.5);
-                return;
-            }
-            if (json.ok) {
-                account.loggedIn = true;
-                account.username = json.username;
-                ui.inputs.name = json.username;
-                if (json.saveData) {
-                    applyServerProfile(json.saveData);
+            if(dist(350, -220, player.x, player.y) < 100) {
+                textAlign("center")
+                fill(0, 0, 0);
+                text("Spacebar to buy with Bliskana", canvas.width/2, canvas.height - 30, 30)
+                if(keys[32]) {
+                    scene = "swordShop"
                 }
-                ui.accountStatus = `Signed in as ${json.username} (Cloud Save Active)`;
-                ui.accountStatusColor = '#4ade80';
-                UI.addToast(ui, `Welcome, ${json.username}! Cloud save loaded.`, '#4ade80', 3.0);
-                UI.closeModal(ui);
+            }
+            collideRect(300, -425, 200, 175, player);
+            building(300, -425)
+            textAlign("center")
+            var isOnlineAdv = window.mp && window.mp.isOnline();
+            for(var i = npcs.length - 1; i >= 0; i-=1) {
+                if(npcs[i].x - cam.x >= -npcs[i].size && npcs[i].y - cam.y >= -npcs[i].size && npcs[i].x - cam.x <= canvas.width + npcs[i].size && npcs[i].y - cam.y <= canvas.height + npcs[i].size) {
+                    npcs[i].draw();
+                }
+                npcs[i].update();
+                if(!isOnlineAdv) {
+                    for(var j = 0; j < npcs.length; j+=1) {
+                        if(i !== j) {
+                            npcs[i].collide(npcs[j], i, j)
+                        }
+                    }
+                }
+                collideRect(-230, -650, 60, 575, npcs[i]);
+                collideRect(-230, 100, 60, 550, npcs[i]);
+                collideRect(-230, 600, 1000, 130, npcs[i]);
+                collideRect(-230, -700, 1000, 130, npcs[i]);
+                collideRect(770, -700, 60, 1360, npcs[i])
+                collideRect(50, -425, 200, 175, npcs[i]);
+                collideRect(300, -425, 200, 175, npcs[i]);
+                collideRect(50, -125, 200, 175, npcs[i]);
+                collideRect(300, -125, 200, 175, npcs[i]);
+                if(npcs[i].hp <= 0) {
+                    if(!isOnlineAdv) {
+                        changeGems(npcs[i].gems);
+                        if(quest[5] === "6" && quest[7] === "S" && quest[8] == "l" && quest[9] == "i" && npcs[i].type === "Slime Lv. 1") {
+                            slimesKilled+=1;
+                            quest = "Kill 6 Slimes || " + slimesKilled + "/" + 6
+                            if(slimesKilled >= 6) {
+                                quest = "None";
+                                slimesKilled = 0;
+                                changeGems(1000)
+                                player.hp+=100;
+                                player.exp+=1000;
+                                popUps.push(new popUp("Quest Complete", canvas.width/2 - random(-10, 10), canvas.height/4 + random(-20, 20), 
+ 50, 300))
+                                popUps.push(new popUp("+1000 Gems", canvas.width/2 - random(-10, 10), canvas.height/4 + random(70, 90), 
+ 20, 300))
+                            }
+                        } else if(quest[5] === "1" && quest[6] === "0" && quest[8] == "G" && quest[9] === "o" && quest[10] === "b" && npcs[i].type === "Goblin") {
+                            goblinsKilled+=1;
+                            quest = "Kill 10 Goblins || " + goblinsKilled + "/" + 10
+                            if(goblinsKilled >= 10) {
+                                quest = "None";
+                                goblinsKilled = 0;
+                                changeGems(5000)
+                                player.exp+=5000
+                                player.hp+=300;
+                                popUps.push(new popUp("Quest Complete", canvas.width/2 - random(-10, 10), canvas.height/4 + random(-20, 20), 
+ 50, 300))
+                                popUps.push(new popUp("+20000 Gems", canvas.width/2 - random(-10, 10), canvas.height/4 + random(70, 90), 
+ 20, 300))
+                            }
+                        }
+                        if(npcs[i].team === "enemy") {
+                            player.exp+=npcs[i].exp;
+                        }
+                    }
+                    npcs.splice(i, 1);
+                }
+            }
+            for(var i = projectiles.length - 1; i >= 0; i-=1) {
+                projectiles[i].draw();
+                projectiles[i].update();
+                projectiles[i].collide(player);
+                for(var j = 0; j < npcs.length; j+=1) {
+                    projectiles[i].collide(npcs[j])
+                }
+                if(projectiles[i].life <= 0) {
+                    projectiles.splice(i, 1)
+                }
+            }
+            textAlign("center");
+            for(var i = popUps.length - 1; i >= 0; i-=1) {
+                popUps[i].draw();
+                popUps[i].update();
+                if(popUps[i].lifeTime <= 0) {
+                    popUps.splice(i, 1);
+                }
+            }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
+            cam = {
+                x: lerp(cam.x, player.x - canvas.width/2, 0.04),
+                y: lerp(cam.y, player.y - canvas.height/2, 0.04),
+            }
+            if(player.hp <= 0) {
+                player.x = 200;
+                player.y = 0;
+                player.hp = player.maxHp;
+            }
+            if(!isOnlineAdv) {
+                spawn();
+            }
+            if(talking) {
+                fill(0, 0, 0);
+                rect(canvas.width/2 - 503, canvas.height/2 - 203, 1006, 406.5);
+                fill(60, 60, 60);
+                rect(canvas.width/2 - 500, canvas.height/2 - 200, 1000, 400);
+                fill(0, 0, 0);
+                rect(canvas.width/2 - 500, canvas.height/2 - 200, 1000, 39);
+                fill(70, 70, 70);
+                rect(canvas.width/2 - 500, canvas.height/2 - 200, 1000, 36);
+                fill(0, 0, 0);
+                rect(canvas.width/2 - 500, canvas.height/2 + 141, 1000, 59);
+                button(canvas.width/2 + 470, canvas.height/2 - 195, 25, 25, [70, 70, 70], function() {
+                    talking = false;
+                    dialougeLayer = 1;
+                }, ["X", 20])
+                fill(65, 65, 65);
+                rect(canvas.width/2 - 500, canvas.height/2 + 144, 1000, 56);
+                if(talkingTo === "Gaurd 1" || talkingTo === "Gaurd 2" || talkingTo === "Gaurd 3" || talkingTo === "Gaurd 4") {
+                    button(canvas.width/2 - 490, canvas.height/2 + 150, 90, 44, [80, 80, 80], function() {
+                        talkingTo = "Gaurd 1";
+                    }, ["Quest 1", 20]);
+                    if(player.upgrades >= 30) {
+                        button(canvas.width/2 - 390, canvas.height/2 + 150, 90, 44, [80, 80, 80], function() {
+                            talkingTo = "Gaurd 2";
+                        }, ["Quest 2", 20]);
+                    }
+                    if(player.upgrades >= 60) {
+                        button(canvas.width/2 - 290, canvas.height/2 + 150, 90, 44, [80, 80, 80], function() {
+                            talkingTo = "Gaurd 3";
+                        }, ["Quest 3", 20]);
+                    }
+                }
+                fill(0, 0, 0);
+                textAlign("left");
+                text(dialouges[talkingTo][dialougeLayer.toString()].says, canvas.width/2 - 455, canvas.height/2 - 170, 30);
+                for(var i = 0; i < dialouges[talkingTo][dialougeLayer.toString()].canSay.length; i+=1) {
+                    button(canvas.width/2 - 475, canvas.height/2 - 150 + i * 55, 250, 40, [50, 50, 50], function() {
+                        if(dialouges[talkingTo][dialougeLayer.toString()].canSay[i][1] === "next") {
+                            dialougeLayer += 1;
+                        } else if(dialouges[talkingTo][dialougeLayer.toString()].canSay[i][1] === "exit") {
+                            talking = false;
+                            dialougeLayer = 1;
+                        } else if(dialouges[talkingTo][dialougeLayer.toString()].canSay[i][1] === "q1") {
+                            quest = "Kill 6 Slimes"
+                            slimesKilled = 0;
+                            goblinsKilled = 0;
+                            ghostsKilled = 0;
+                            talking = false;
+                            dialougeLayer = 1;
+                        } else if(dialouges[talkingTo][dialougeLayer.toString()].canSay[i][1] === "q2") {
+                            quest = "Kill 10 Goblins"
+                            slimesKilled = 0;
+                            goblinsKilled = 0;
+                            ghostsKilled = 0;
+                            talking = false;
+                            dialougeLayer = 1;
+                        } else if(dialouges[talkingTo][dialougeLayer.toString()].canSay[i][1] === "q3") {
+                            quest = "Clear 3 Doungens"
+                            slimesKilled = 0;
+                            goblinsKilled = 0;
+                            ghostsKilled = 0;
+                            talking = false;
+                            dialougeLayer = 1;
+                        }
+                    }, [dialouges[talkingTo][dialougeLayer.toString()].canSay[i][0], 20])
+                }
+            }
+            fill(0, 0, 0);
+            textAlign("center");
+            text("Base", canvas.width/2 - cos(atan2(player.y - 15, player.x - 95)) * 400, canvas.height/2 - sin(atan2(player.y - 15, player.x - 195)) * 200, 15)
+            text("Desert Dungeon", canvas.width/2 - cos(atan2(player.y - 0, player.x + 18550)) * 200, canvas.height/2 - sin(atan2(player.y - 0, player.x + 18550)) * 200 + 7.5, 15)
+            text("Snow Dungeon", canvas.width/2 - cos(atan2(player.y - 0, player.x - 16550)) * 200, canvas.height/2 - sin(atan2(player.y - 0, player.x - 16550)) * 200 + 7.5, 15)
+            text("Molten Dungeon", canvas.width/2 - cos(atan2(player.y - 17550, player.x + 0)) * 200, canvas.height/2 - sin(atan2(player.y - 17550, player.x + 0)) * 200 + 7.5, 15)
+            text("Elf Dungeon", canvas.width/2 - cos(atan2(player.y + 19550, player.x + 0)) * 200, canvas.height/2 - sin(atan2(player.y + 19550, player.x + 0)) * 200 + 7.5, 15)
+        break;
+        case "shop":
+            button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                if(gems >= 100) {
+                    changeGems(-100);
+                    popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    buy.play();
+                    bandagesT1+=1;
+                }
+            }, ["Bandage Tier 1 [100 Gems]", 20]);
+            button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                if(gems >= 100) {
+                    changeGems(-100)
+                    popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    buy.play();
+                    manaPotionT1+=1;
+                }
+            }, ["Mana Potion Tier 1 [100 Gems]", 20]);
+            if(owns[4] == "0") {
+                button(20, 210, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 5000) {
+                        changeGems(-5000);
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        buy.play();
+                        player.armor = "bronze armor";
+                        player.armorPoints = 200;
+                        owns[4] = "1";
+                    }
+                }, ["Bronze Armor [10000]", 20]);
             } else {
-                ui.accountStatus = json.message || 'Authentication failed.';
-                ui.accountStatusColor = '#f87171';
+                button(20, 210, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    buy.play();
+                    player.armor = "bronze armor";
+                    player.armorPoints = 200;
+                }, ["Bronze Armor [OWNED]", 20]);
             }
-            return;
-        }
-
-        // --- LOBBIES ---
-        if (type === 'lobbies_list') {
-            lobbies = Array.isArray(json.lobbies) ? json.lobbies : [];
-            return;
-        }
-        if (type === 'lobby_joined') {
-            currentLobby = json.lobby;
-            screen = currentLobby.status === 'in_game' ? 'game' : 'lobby';
-            UI.closeModal(ui);
-            return;
-        }
-        if (type === 'lobby_updated') {
-            currentLobby = json.lobby;
-            if (screen === 'game' && currentLobby.status === 'waiting') {
-                screen = 'lobby';
-                ui.activeTrade = null;
-                ui.tradeInvite = null;
-                UI.closeModal(ui);
-            }
-            return;
-        }
-        if (type === 'lobby_left') {
-            currentLobby = null;
-            screen = 'browser';
-            ui.activeTrade = null;
-            ui.tradeInvite = null;
-            UI.closeModal(ui);
-            return;
-        }
-        if (type === 'lobby_error') {
-            UI.addToast(ui, json.message || 'Lobby error', '#f87171', 3.2);
-            return;
-        }
-        if (type === 'game_started') {
-            currentLobby = json.lobby;
-            screen = 'game';
-            if (json.worldSeed) worldSeed = json.worldSeed;
-            UI.closeModal(ui);
-            return;
-        }
-
-        // --- WORLD & PROFILE SYNC ---
-        if (type === 'world_init') {
-            screen = 'game';
-            if (json.profile) applyServerProfile(json.profile);
-            switchZone(json.zone || 'overworld', json.worldSeed || worldSeed, json.spawn);
-            if (json.snapshot) {
-                CE.applyWorldSnapshot(combat, json.snapshot, server.clientId);
-            }
-            return;
-        }
-
-        if (type === 'zone_changed') {
-            const seedForZone = json.zone === 'overworld' ? (json.worldSeed || worldSeed) : (json.dungeonSeed || worldSeed);
-            switchZone(json.zone, seedForZone, json.spawn);
-            if (json.snapshot) {
-                CE.applyWorldSnapshot(combat, json.snapshot, server.clientId);
-            }
-            if (json.dungeonName) {
-                UI.addToast(ui, `Entered ${json.dungeonName}!`, '#38bdf8', 3.0);
-            }
-            return;
-        }
-
-        if (type === 'world_state') {
-            if (screen !== 'game') return;
-            if (json.zone && json.zone !== currentZone) return;
-            CE.applyWorldSnapshot(combat, json, server.clientId);
-            return;
-        }
-
-        if (type === 'profile_update') {
-            applyServerProfile(json.profile, json.hp, json.mana, json.stamina);
-            return;
-        }
-
-        // --- ZERO-LAG COMBAT & DASH FX ---
-        if (type === 'combat_fx') {
-            if (screen !== 'game') return;
-            CE.applyCombatFx(combat, json, server.clientId);
-            if (json.kind === 'wave_banner' && json.label) {
-                UI.addToast(ui, json.label, '#38bdf8', 3.5);
-            } else if (json.kind === 'boss_victory') {
-                UI.addToast(ui, `Boss Defeated: ${json.bossName || 'Boss'}!`, '#fbbf24', 4.5);
-            } else if (json.kind === 'level_up' && json.playerId === server.clientId) {
-                UI.addToast(ui, `LEVEL UP! Reached Level ${json.level} (+${json.spGained || 1} SP)`, '#fbbf24', 3.5);
-            }
-            return;
-        }
-
-        if (type === 'player_dash_fx') {
-            if (screen !== 'game' || json.playerId === server.clientId) return;
-            CE.spawnDashAfterimage(combat, json.x, json.y, json.angle || 0, json.color || '#38bdf8');
-            CE.spawnParticles(combat, json.x, json.y, 8, {
-                color: '#7dd3fc',
-                speedMin: 50,
-                speedMax: 160,
-                life: 0.28,
-                size: 4
-            });
-            return;
-        }
-
-        // --- TRADING ---
-        if (type === 'trade_request') {
-            ui.tradeInvite = {
-                tradeId: json.tradeId,
-                fromId: json.fromId,
-                fromName: json.fromName
-            };
-            UI.addToast(ui, `${json.fromName} wants to trade!`, '#38bdf8', 4.0);
-            return;
-        }
-        if (type === 'trade_state') {
-            ui.tradeInvite = null;
-            ui.activeTrade = mapServerTradeToUI(json.trade);
-            UI.openModal(ui, 'trade');
-            return;
-        }
-        if (type === 'trade_completed') {
-            ui.activeTrade = null;
-            if (ui.activeModal === 'trade') UI.closeModal(ui);
-            playBuySound();
-            return;
-        }
-        if (type === 'trade_cancelled') {
-            ui.activeTrade = null;
-            ui.tradeInvite = null;
-            if (ui.activeModal === 'trade') UI.closeModal(ui);
-            if (json.reason) UI.addToast(ui, json.reason, '#fbbf24', 2.8);
-            return;
-        }
-
-        // --- TOASTS & CHAT ---
-        if (type === 'toast') {
-            const colors = { info: '#38bdf8', success: '#4ade80', warn: '#fbbf24', error: '#f87171' };
-            UI.addToast(ui, json.text, colors[json.tone] || json.color || '#38bdf8', 3.0);
-            return;
-        }
-
-        if (type === 'chat') {
-            UI.addChatMessage(ui, {
-                senderName: json.senderName,
-                senderColor: json.senderColor,
-                text: json.text,
-                timestamp: json.timestamp
-            });
-            return;
-        }
-
-        if (type === 'system') {
-            UI.addChatMessage(ui, {
-                system: true,
-                text: json.text,
-                timestamp: json.timestamp
-            });
-        }
-    });
-
-    server.connect();
-
-    // =========================================================
-    // RENDER STATE ADAPTERS
-    // =========================================================
-
-    function buildRenderState() {
-        const lp = combat.player;
-        const localRenderPlayer = {
-            id: server.clientId || 'local',
-            name: (account.loggedIn && account.username) || ui.inputs.name || server.clientInfo?.name || 'Adventurer',
-            color: server.clientInfo?.color || '#38bdf8',
-            x: lp.x,
-            y: lp.y,
-            r: lp.r,
-            angle: lp.r,
-            swingAngle: lp.r,
-            swingVel: lp.swingVel,
-            radius: lp.radius,
-            hp: lp.hp,
-            maxHp: lp.maxHp,
-            level: profile.level || 1,
-            activeSlot: lp.activeSlot,
-            activeTool: lp.activeSlot,
-            weapon: profile.weapon,
-            armor: profile.armor,
-            pickaxe: profile.pickaxe,
-            axe: profile.axe,
-            enchantment: profile.enchantment,
-            armorEnchantment: profile.armorEnchantment,
-            weaponRunes: profile.weaponRunes,
-            armorRunes: profile.armorRunes,
-            isDashing: lp.dashTimer > 0,
-            dashTimer: lp.dashTimer,
-            invuln: lp.invulnTimer > 0,
-            invulnTimer: lp.invulnTimer,
-            walkPhase: lp.walkPhase,
-            hitFlash: lp.hitFlash,
-            dead: lp.dead,
-            weaponTrail: combat.weaponTrail
-        };
-
-        const players = [localRenderPlayer];
-        for (const rp of combat.remotePlayers.values()) {
-            players.push(rp);
-        }
-
-        // Enrich static overworld resource nodes with live hit/depleted FX
-        let resourceNodes = null;
-        if (activeWorld.resourceNodes) {
-            resourceNodes = activeWorld.resourceNodes.map((n) => {
-                const fx = combat.nodeFx.get(n.id);
-                const dep = combat.depletedNodes.get(n.id);
-                return {
-                    id: n.id,
-                    type: n.type,
-                    kind: n.kind,
-                    biome: n.biome,
-                    x: n.x,
-                    y: n.y,
-                    r: n.r,
-                    depleted: Boolean(dep),
-                    hp: fx ? fx.hp : undefined,
-                    maxHp: fx ? fx.maxHp : undefined,
-                    hitFlash: fx ? fx.hitFlash : 0,
-                    shake: fx ? fx.shake : 0
-                };
-            });
-        }
-
-        // Enrich dungeon pots with broken flag
-        let pots = null;
-        if (activeWorld.pots) {
-            pots = activeWorld.pots.map((pt) => ({
-                id: pt.id,
-                x: pt.x,
-                y: pt.y,
-                variant: pt.variant,
-                broken: combat.brokenPots.has(pt.id)
-            }));
-        }
-
-        return {
-            localRenderPlayer,
-            renderState: {
-                players,
-                enemies: combat.enemies,
-                projectiles: combat.projectiles,
-                drops: combat.drops,
-                resourceNodes,
-                pots,
-                hazards: activeWorld.hazards || [],
-                particles: combat.particles,
-                shockwaves: combat.shockwaves,
-                lightnings: combat.lightningArcs,
-                floatingTexts: combat.floatingTexts,
-                dashAfterimages: combat.dashAfterimages,
-                worldTime: combat.worldTime
-            }
-        };
-    }
-
-    function buildUIState(localRenderPlayer) {
-        const lobbyPlayers = [];
-        if (currentLobby && Array.isArray(currentLobby.members)) {
-            for (const m of currentLobby.members) {
-                const remote = combat.remotePlayers.get(m.id);
-                lobbyPlayers.push({
-                    id: m.id,
-                    name: m.name,
-                    color: m.color,
-                    level: remote ? remote.level : (m.id === server.clientId ? profile.level : 1),
-                    zone: remote ? remote.zone : (m.id === server.clientId ? currentZone : 'overworld')
-                });
-            }
-        }
-
-        const lp = combat.player;
-        const me = Object.assign({}, profile, {
-            id: server.clientId || 'local',
-            name: localRenderPlayer ? localRenderPlayer.name : (ui.inputs.name || 'Adventurer'),
-            color: localRenderPlayer ? localRenderPlayer.color : '#38bdf8',
-            hp: lp.hp,
-            maxHp: lp.maxHp,
-            mana: lp.mana,
-            maxMana: lp.maxMana,
-            stamina: lp.stamina,
-            maxStamina: lp.maxStamina,
-            expNext: GD.getExpForLevel(profile.level || 1),
-            activeSlot: lp.activeSlot,
-            dashCd: lp.dashCd,
-            dashMaxCd: lp.dashMaxCd || derivedStats.dashCd || GD.WORLD_CONFIG.DASH_COOLDOWN,
-            invulnTimer: lp.invulnTimer,
-            zone: currentZone,
-            biome: currentZone === 'overworld' ? GD.getBiomeAt(lp.x, lp.y) : currentZone,
-            spellCooldowns
-        });
-
-        return {
-            connected: server.connected,
-            ping: server.ping,
-            onlineCount: server.clients.length,
-            clientId: server.clientId,
-            lobbies,
-            currentLobby,
-            account,
-            me,
-            players: lobbyPlayers,
-            enemies: combat.enemies,
-            dungeonWave: combat.waveInfo
-        };
-    }
-
-    // =========================================================
-    // MAIN 60+ FPS GAME LOOP
-    // =========================================================
-
-    let lastTime = performance.now();
-    let elapsedTime = 0;
-
-    function loop(now) {
-        const dt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-        elapsedTime += dt;
-
-        UI.updateUI(ui, dt, keys);
-
-        for (let i = 0; i < 4; i += 1) {
-            if (spellCooldowns[i] > 0) spellCooldowns[i] = Math.max(0, spellCooldowns[i] - dt);
-        }
-        if (consumableCooldown > 0) consumableCooldown = Math.max(0, consumableCooldown - dt);
-
-        if (screen === 'game') {
-            // Convert screen mouse to world coordinates
-            const mouseWorldX = camera.x + (mouse.x - width / 2) / camera.zoom;
-            const mouseWorldY = camera.y + (mouse.y - height / 2) / camera.zoom;
-
-            const inputObj = {
-                keys,
-                up: Boolean(keys['w'] || keys['arrowup']),
-                down: Boolean(keys['s'] || keys['arrowdown']),
-                left: Boolean(keys['a'] || keys['arrowleft']),
-                right: Boolean(keys['d'] || keys['arrowright']),
-                dashJustPressed,
-                mouseDown: mouse.down,
-                mouseJustPressed: mouse.justPressed,
-                mouseWorldX,
-                mouseWorldY,
-                activeSlot: combat.player.activeSlot,
-                uiBlocking: Boolean(ui.activeModal || ui.chatOpen || UI.isPointerOverUI(ui, mouse.x, mouse.y))
-            };
-
-            CE.updateLocalPlayer(combat, inputObj, dt, activeWorld, profile, derivedStats, server);
-            CE.stepVisuals(combat, dt);
-
-            // Smooth camera follow + micro screen shake
-            const camLerp = 1 - Math.exp(-10 * dt);
-            camera.x += (combat.player.x - camera.x) * camLerp;
-            camera.y += (combat.player.y - camera.y) * camLerp;
-            camera.shakeX = combat.screenShake.x;
-            camera.shakeY = combat.screenShake.y;
-
-            // Periodic client localStorage auto-save
-            localAutosaveTimer += dt;
-            if (localAutosaveTimer >= 15) {
-                localAutosaveTimer = 0;
-                saveProgressLocally();
-            }
-
-            const { localRenderPlayer, renderState } = buildRenderState();
-            WR.renderWorld(ctx, width, height, camera, renderState, activeWorld, localRenderPlayer, profile, elapsedTime);
-            WR.drawMinimap(ctx, width, height, renderState, activeWorld, localRenderPlayer);
-            UI.drawHUD(ctx, width, height, ui, buildUIState(localRenderPlayer));
-        } else {
-            const uiStateObj = buildUIState(null);
-            UI.drawBackground(ctx, width, height, ui);
-            if (screen === 'browser') {
-                UI.drawLobbyBrowser(ctx, width, height, ui, uiStateObj);
+            if(owns[5] == "0") {
+                button(20 + canvas.width/2, 210, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 10000) {
+                        changeGems(-10000);
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        buy.play();
+                        player.armor = "iron armor";
+                        player.armorPoints = 2000;
+                        owns[5] = "1";
+                    }
+                }, ["Iron Armor [40000]", 20]);
             } else {
-                UI.drawLobbyRoom(ctx, width, height, ui, uiStateObj);
+                button(20 + canvas.width/2, 210, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    buy.play();
+                    player.armor = "iron armor";
+                    player.armorPoints = 2000;
+                }, ["Iron Armor [OWNED]", 20]);
             }
-        }
+            if(owns[6] == "0") {
+                button(20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 80000) {
+                        changeGems(-80000);
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        buy.play();
+                        player.armor = "gold armor";
+                        player.armorPoints = 10000;
+                        owns[6] = "1";
+                    }
+                }, ["Gold Armor [80000]", 20]);
+            } else {
+                button(20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    buy.play();
+                    player.armor = "gold armor";
+                    player.armorPoints = 10000;
+                }, ["Gold Armor [OWNED]", 20]);
+            }
+            if(owns[7] == "0") {
+                button(canvas.width/2 + 20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 100000) {
+                        changeGems(-100000);
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        buy.play();
+                        player.armor = "diamond armor";
+                        player.armorPoints = 50000;
+                        owns[7] = "1"
+                    }
+                }, ["Diamond Armor [200000]", 20]);
+            } else {
+                button(canvas.width/2 + 20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    buy.play();
+                    player.armor = "diamond armor";
+                    player.armorPoints = 50000;
+                }, ["Diamond Armor [OWNED]", 20]);
+            }
+            button(20, canvas.height - 60, 100, 50, [102, 51, 0], function() {
+                scene = "adventure"
+                buy.play();
+            }, ["Back", 20]);
+            for(var i = 0; i < popUps.length; i+=1) {
+                popUps[i].draw();
+                popUps[i].update();
+                if(popUps[i].lifeTime <= 0) {
+                    popUps.splice(i, 1);
+                }
+            }
+        break;
+        case "enchant":
+            minigunUpgrade();
+            if(player.inventory[1].substring(0, 14) === "Ring of Slimes") {
+                if(player.inventory[1] === "Ring of Slimes Lv. 1") {
+                    button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                        if(gems >= 5000) {
+                            changeGems(-5000)
+                            popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                            player.inventory[1] = "Ring of Slimes Lv. 2";
+                            buy.play();
+                        }
+                    }, ["Ring of Slimes Lv. 2 [5000 Gems]", 20]);
+                } else if(player.inventory[1] === "Ring of Slimes Lv. 2") {
+                    button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                        if(gems >= 10000) {
+                            changeGems(-10000)
+                            popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                            player.inventory[1] = "Ring of Slimes Lv. 3";
+                            buy.play();
+                        }
+                    }, ["Ring of Slimes Lv. 3 [10000 Gems]", 20]);
+                } else if(player.inventory[1] === "Ring of Slimes Lv. 3") {
+                    button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                        if(gems >= 20000) {
+                            changeGems(-20000)
+                            popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                            player.inventory[1] = "Ring of Slimes Lv. 4";
+                            buy.play();
+                        }
+                    }, ["Ring of Slimes Lv. 4 [20000 Gems]", 20]);
+                } else if(player.inventory[1] === "Ring of Slimes Lv. 4") {
+                    button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                        if(gems >= 200000) {
+                            changeGems(-200000)
+                            popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                            player.inventory[1] = "Ring of Slimes Lv. 5";
+                            buy.play();
+                        }
+                    }, ["Ring of Slimes Lv. 5 [200000 Gems]", 20]);
+                } else if(player.inventory[1] === "Ring of Slimes Lv. 5") {
+                    button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                        if(gems >= 1000000) {
+                            changeGems(-1000000)
+                            popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                            player.inventory[1] = "Ring of Slimes Lv. 6";
+                            buy.play();
+                        }
+                    }, ["Ring of Slimes Lv. 6 [1000000 Gems]", 20]);
+                } else if(player.inventory[1] === "Ring of Slimes Lv. 6") {
+                    button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                        buy.play();
+                    }, ["Ring of Slimes [MAXED]", 20]);
+                }
+            } else {
+                button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 500) {
+                        changeGems(-500)
+                        popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        player.inventory[1] = "Ring of Slimes Lv. 1";
+                        buy.play();
+                    }
+                }, ["Ring of Slimes Lv. 1 [500 Gems]", 20]);
+            }
+            spellButton(0, 1, 5, "Mana Burst", 500)
+            spellButton(1, 1, 6, "Red", 1500000)
+            spellButton(0, 2, 7, "Blue", 2500000)
+            spellButton(1, 2, 8, "Purple", 5000000)
+            button(20, canvas.height - 60, 100, 50, [102, 51, 0], function() {
+                scene = "adventure"
+                buy.play();
+            }, ["Back", 20]);
+            for(var i = 0; i < popUps.length; i+=1) {
+                popUps[i].draw();
+                popUps[i].update();
+                if(popUps[i].lifeTime <= 0) {
+                    popUps.splice(i, 1);
+                }
+            }
+        break;
+        case "swordShop":
+            if(owns[0] == "0") {
+                button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 500) {
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        player.weponDamage = 5;
+                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120];
+                        player.weponKnockback = 1.2;
+                        player.wepon = "Long Sword"
+                        changeGems(-500)
+                        player.inventory[0] = "Long Sword"
+                        buy.play();
+                        owns[0] = "1";
+                    }
+                }, ["Long Sword [500 Gems]", 20]);
+            } else {
+                button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    player.weponDamage = 5;
+                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120];
+                    player.wepon = "Long Sword"
+                    player.weponKnockback = 1.2;
+                    player.inventory[0] = "Long Sword"
+                    buy.play();
+                }, ["Long Sword [OWNED]", 20]);
+            }
+            if(owns[1] == "0") {
+                button(20 + canvas.width/2, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 10000) {
+                        changeGems(-10000)
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        player.weponDamage = 7;
+                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135];
+                        player.wepon = "Penatrator"
+                        player.weponKnockback = 1.3;
+                        player.inventory[0] = "Penatrator"
+                        buy.play();
+                        owns[1] = "1";
+                    }
+                }, ["Penatrator [10000 Gems]", 20]);
+            } else {
+                button(20 + canvas.width/2, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    player.weponDamage = 7;
+                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135];
+                    player.wepon = "Penatrator"
+                    player.weponKnockback = 1.3;
+                    player.inventory[0] = "Penatrator"
+                    buy.play();
+                }, ["Penatrator [OWNED]", 20]);
+            }
+            if(owns[8] == "0") {
+                button(20, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 100000) {
+                        changeGems(-100000)
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        player.weponDamage = 15;
+                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180];
+                        player.wepon = "Dagmor"
+                        player.weponKnockback = 1.5;
+                        player.inventory[0] = "Dagmor"
+                        buy.play();
+                        owns[8] = "1";
+                    }
+                }, ["Dagmor [100000 Gems]", 20]);
+            } else {
+                button(20, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    player.weponDamage = 15;
+                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180];
+                    player.wepon = "Dagmor"
+                    player.weponKnockback = 1.5;
+                    player.inventory[0] = "Dagmor"
+                    buy.play();
+                }, ["Dagmor [OWNED]", 20]);
+            }
+            if(owns[9] == "0") {
+                button(20 + canvas.width/2, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    if(gems >= 15000000) {
+                        changeGems(-15000000)
+                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                        player.weponDamage = 50;
+                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210];
+                        player.wepon = "Dragon Slayer"
+                        player.weponKnockback = 2;
+                        player.inventory[0] = "Dragon Slayer"
+                        buy.play();
+                        owns[9] = "1";
+                    }
+                }, ["Dragon Slayer [15000000 Gems]", 20]);
+            } else {
+                button(20 + canvas.width/2, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
+                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
+                    player.weponDamage = 50;
+                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210];
+                    player.wepon = "Dragon Slayer"
+                    player.weponKnockback = 2;
+                    player.inventory[0] = "Dragon Slayer"
+                    buy.play();
+                }, ["Dragon Slayer [OWNED]", 20]);
+            }
+            button(20, canvas.height - 60, 100, 50, [102, 51, 0], function() {
+                scene = "adventure";
+                 buy.play();
+            }, ["Back", 20]);
+            for(var i = 0; i < popUps.length; i+=1) {
+                popUps[i].draw();
+                popUps[i].update();
+                if(popUps[i].lifeTime <= 0) {
+                    popUps.splice(i, 1);
+                }
+            }
+        break;
+        case "Desert Dungeon":
+            desertDungeon();
+        break;
+        case "Snow Dungeon":
+            if(player.x > -3400 && player.y > -720 && player.x < -1700 && player.y < 880 || player.x > -1980 && player.y > -140 && player.x < -300 && player.y < 160 || player.x > -400 && player.y > -320 && player.x < 480 && player.y < 480) {
+                    
+            } else {
+                player.hp = -1;
+            }
+            fill(40, 40, 60);
+            rect(0, 0, canvas.width, canvas.height);
+            fill(60, 60, 100);
+            rect(-400 - cam.x, -400 - cam.y, 800, 160);
+            rect(-400 - cam.x, 400 - cam.y, 800, 160)
+            rect(400 - cam.x, -400 - cam.y, 160, 880)
+            rect(-480 - cam.x, -400 - cam.y, 160, 340)
+            rect(-480 - cam.x, 80 - cam.y, 160, 480)
+            
+            rect(-1880 - cam.x, -230 - cam.y, 1400, 160);
+            rect(-1880 - cam.x, 90 - cam.y, 1400, 160)
 
-        // Clear one-shot edge triggers
-        mouse.justPressed = false;
-        dashJustPressed = false;
+            rect(-3400 - cam.x, -800 - cam.y, 1520, 160);
+            rect(-3400 - cam.x, 800 - cam.y, 1600, 160);
+            rect(-3480 - cam.x, -800 - cam.y, 160, 1720);
+            rect(-1880 - cam.x, -800 - cam.y, 160, 740);
+            rect(-1880 - cam.x, 80 - cam.y, 160, 800);
+            collideRect(-3400, -800, 1520, 160, player);
+            collideRect(-3400, 800, 1600, 160, player);
+            collideRect(-3480, -800, 160, 1720, player);
+            collideRect(-1880, -800, 160, 740, player);
+            collideRect(-1880, 80, 160, 800, player);
+            
+            collideRect(-400, -400, 800, 160, player);
+            collideRect(-400, 400, 800, 160, player);
+            collideRect(400, -400, 160, 880, player);
+            collideRect(-480, -400, 160, 340, player);
+            collideRect(-480, 80, 160, 480, player);
+            
+            collideRect(-1880, -230, 1400, 160, player);
+            collideRect(-1880, 90, 1400, 160, player);
+            textAlign("center");
+            var isOnlineSnow = window.mp && window.mp.isOnline();
+            for(var i = dNpcs.length - 1; i >= 0; i-=1) {
+                if(dNpcs[i].x - cam.x >= -dNpcs[i].size && dNpcs[i].y - cam.y >= -dNpcs[i].size && dNpcs[i].x - cam.x <= canvas.width + dNpcs[i].size && dNpcs[i].y - cam.y <= canvas.height + dNpcs[i].size) {
+                    dNpcs[i].draw();
+                }
+                dNpcs[i].update();
+                if(!isOnlineSnow) {
+                    if(dNpcs[i].x > -3400 && dNpcs[i].y > -720 && dNpcs[i].x < -1700 && dNpcs[i].y < 880 || dNpcs[i].x > -1980 && dNpcs[i].y > -140 && dNpcs[i].x < -300 && dNpcs[i].y < 160 || dNpcs[i].x > -400 && dNpcs[i].y > -320 && dNpcs[i].x < 480 && dNpcs[i].y < 480) {
+                        
+                    } else {
+                        dNpcs[i].hp = -1;
+                    }
+                    for(var j = 0; j < dNpcs.length; j+=1) {
+                        if(i !== j) {
+                            dNpcs[i].collide(dNpcs[j], i, j)
+                        }
+                    }
+                }
+                collideRect(-3400, -800, 1520, 160, dNpcs[i]);
+            collideRect(-3400, 800, 1600, 160, dNpcs[i]);
+            collideRect(-3480, -800, 160, 1720, dNpcs[i]);
+            collideRect(-1880, -800, 160, 740, dNpcs[i]);
+            collideRect(-1880, 80, 160, 800, dNpcs[i]);
+            
+            collideRect(-400, -400, 800, 160, dNpcs[i]);
+            collideRect(-400, 400, 800, 160, dNpcs[i]);
+            collideRect(400, -400, 160, 880, dNpcs[i]);
+            collideRect(-480, -400, 160, 340, dNpcs[i]);
+            collideRect(-480, 80, 160, 480, dNpcs[i]);
+            
+            collideRect(-1880, -230, 1400, 160, dNpcs[i]);
+            collideRect(-1880, 90, 1400, 160, dNpcs[i]);
+                if(dNpcs[i].hp <= 0) {
+                    if(!isOnlineSnow) {
+                        changeGems(dNpcs[i].gems);
+                        if(dNpcs[i].team === "enemy") {
+                            player.exp+=dNpcs[i].exp;
+                        }
+                    }
+                    dNpcs.splice(i, 1);
+                }
+            }
+            for(var i = projectiles.length - 1; i >= 0; i-=1) {
+                projectiles[i].draw();
+                projectiles[i].update();
+                for(var j = 0; j < dNpcs.length; j+=1) {
+                    projectiles[i].collide(dNpcs[j])
+                }
+                projectiles[i].collide(player);
+                if(projectiles[i].life <= 0) {
+                    projectiles.splice(i, 1)
+                }
+            }
+            textAlign("center");
+            for(var i = popUps.length - 1; i >= 0; i-=1) {
+                popUps[i].draw();
+                popUps[i].update();
+                if(popUps[i].lifeTime <= 0) {
+                    popUps.splice(i, 1);
+                }
+            }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
+            cam = {
+                x: lerp(cam.x, player.x - canvas.width/2, 0.04),
+                y: lerp(cam.y, player.y - canvas.height/2, 0.04),
+            }
+            if(!isOnlineSnow && eD <= 0) {
+                player.x = 16550;
+                player.y = 0;
+                popUps.push(new popUp("Doungen Cleared [+150000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+                changeGems(150000);
+                player.exp+=15000;
+                grass = [];
+                for(var i = 0; i < 10; i+=1) {
+                    grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+                }
+                scene = "adventure"
+                if(quest[0] == "C" && quest[1] == "l" && quest[6] == "3" && quest[8] == "D" && quest[9] == "o") {
+                    doungensCleared+=1;
+                    quest = "Clear 3 Doungens: " + doungensCleared + "/" + "3"
+                    if(doungensCleared >= 3) {
+                        popUps.push(new popUp("Quest Complete [+2000000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+                        changeGems(2000000);
+                        player.exp+=1000000;
+                        quest = "None";
+                    }
+                }
+            }
+            if(player.hp <= 0) {
+                player.x = 200;
+                player.y = 0;
+                player.hp = player.maxHp;
+                scene = "adventure";
+                if(isOnlineSnow) window.mp.leaveDungeon(200, 0);
+                grass = [];
+                for(var i = 0; i < 10; i+=1) {
+                    grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+                }
+            }
+        break;
+        case "Elf Dungeon":
+            if(player.x > -3400 && player.y > -720 && player.x < -1700 && player.y < 880 || player.x > -1980 && player.y > -140 && player.x < -300 && player.y < 160 || player.x > -400 && player.y > -320 && player.x < 480 && player.y < 480) {
+                    
+            } else {
+                player.hp = -1;
+            }
+            fill(25, 50, 0);
+            rect(0, 0, canvas.width, canvas.height);
+            fill(50, 100, 0);
+            wall(-3400, -800, 1520, 160);
+            wall(-3400, 800, 1600, 160);
+            wall(-3480, -800, 160, 1720);
+            wall(-1880, -800, 160, 730);
+            wall(-1880, 100, 160, 800);
+            
+            wall(-400, -400, 800, 160);
+            wall(-400, 400, 800, 160);
+            wall(400, -400, 160, 880);
+            wall(-480, -400, 160, 330);
+            wall(-480, 100, 160, 480);
+            
+            wall(-1880, -230, 1400, 160);
+            wall(-1880, 100, 1400, 160);
+            
+            tpblock(-4000, -4000, 600, 8000)
+            textAlign("center");
+            var isOnlineElf = window.mp && window.mp.isOnline();
+            for(var i = dNpcs.length - 1; i >= 0; i-=1) {
+                if(dNpcs[i].x - cam.x >= -dNpcs[i].size && dNpcs[i].y - cam.y >= -dNpcs[i].size && dNpcs[i].x - cam.x <= canvas.width + dNpcs[i].size && dNpcs[i].y - cam.y <= canvas.height + dNpcs[i].size) {
+                    dNpcs[i].draw();
+                }
+                dNpcs[i].update();
+                if(!isOnlineElf) {
+                    if(dNpcs[i].x > -3400 && dNpcs[i].y > -720 && dNpcs[i].x < -1700 && dNpcs[i].y < 880 || dNpcs[i].x > -1980 && dNpcs[i].y > -140 && dNpcs[i].x < -300 && dNpcs[i].y < 160 || dNpcs[i].x > -400 && dNpcs[i].y > -320 && dNpcs[i].x < 480 && dNpcs[i].y < 480) {
+                        
+                    } else {
+                        dNpcs[i].hp = -1;
+                    }
+                    for(var j = 0; j < dNpcs.length; j+=1) {
+                        if(i !== j) {
+                            dNpcs[i].collide(dNpcs[j], i, j)
+                        }
+                    }
+                }
+                if(dNpcs[i].hp <= 0) {
+                    if(!isOnlineElf) {
+                        changeGems(dNpcs[i].gems);
+                        if(dNpcs[i].team === "enemy") {
+                            player.exp+=dNpcs[i].exp;
+                        }
+                    }
+                    dNpcs.splice(i, 1);
+                }
+            }
+            for(var i = projectiles.length - 1; i >= 0; i-=1) {
+                projectiles[i].draw();
+                projectiles[i].update();
+                for(var j = 0; j < dNpcs.length; j+=1) {
+                    projectiles[i].collide(dNpcs[j])
+                }
+                projectiles[i].collide(player);
+                if(projectiles[i].life <= 0) {
+                    projectiles.splice(i, 1)
+                }
+            }
+            textAlign("center");
+            for(var i = popUps.length - 1; i >= 0; i-=1) {
+                popUps[i].draw();
+                popUps[i].update();
+                if(popUps[i].lifeTime <= 0) {
+                    popUps.splice(i, 1);
+                }
+            }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
+            cam = {
+                x: lerp(cam.x, player.x - canvas.width/2, 0.04),
+                y: lerp(cam.y, player.y - canvas.height/2, 0.04),
+            }
+            if(!isOnlineElf && eD <= 0) {
+                player.x = 0;
+                player.y = -19550;
+                popUps.push(new popUp("Doungen Cleared [+250000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+                changeGems(250000);
+                player.exp+=15000;
+                scene = "adventure";
+                grass = [];
+                for(var i = 0; i < 10; i+=1) {
+                    grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+                }
+                if(quest[0] == "C" && quest[1] == "l" && quest[6] == "3" && quest[8] == "D" && quest[9] == "o") {
+                    doungensCleared+=1;
+                    quest = "Clear 3 Doungens: " + doungensCleared + "/" + "3"
+                    if(doungensCleared >= 3) {
+                        popUps.push(new popUp("Quest Complete [+2000000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+                        changeGems(2000000);
+                        player.exp+=10000;
+                        quest = "None";
+                    }
+                }
+            }
+            if(player.hp <= 0) {
+                player.x = 200;
+                player.y = 0;
+                player.hp = player.maxHp;
+                scene = "adventure"
+                if(isOnlineElf) window.mp.leaveDungeon(200, 0);
+                grass = [];
+                for(var i = 0; i < 10; i+=1) {
+                    grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+                }
+            }
+        break;
+        case "Molten Dungeon":
+            if(player.x > -3400 && player.y > -720 && player.x < -1700 && player.y < 880 || player.x > -1980 && player.y > -140 && player.x < -300 && player.y < 160 || player.x > -400 && player.y > -320 && player.x < 480 && player.y < 480) {
+                    
+            } else {
+                player.hp = -1;
+            }
+            fill(200, 80, 0);
+            rect(0, 0, canvas.width, canvas.height);
+            fill(255, 100, 0);
+            wall(-3400, -800, 1520, 160);
+            wall(-3400, 800, 1600, 160);
+            wall(-3480, -800, 160, 1720);
+            wall(-1880, -800, 160, 730);
+            wall(-1880, 100, 160, 800);
+            
+            wall(-400, -400, 800, 160);
+            wall(-400, 400, 800, 160);
+            wall(400, -400, 160, 880);
+            wall(-480, -400, 160, 330);
+            wall(-480, 100, 160, 480);
+            
+            wall(-1880, -230, 1400, 160);
+            wall(-1880, 100, 1400, 160);
+            
+            tpblock(-4000, -4000, 600, 8000)
+            textAlign("center");
+            var isOnlineMolten = window.mp && window.mp.isOnline();
+            for(var i = dNpcs.length - 1; i >= 0; i-=1) {
+                if(dNpcs[i].x - cam.x >= -dNpcs[i].size && dNpcs[i].y - cam.y >= -dNpcs[i].size && dNpcs[i].x - cam.x <= canvas.width + dNpcs[i].size && dNpcs[i].y - cam.y <= canvas.height + dNpcs[i].size) {
+                    dNpcs[i].draw();
+                }
+                dNpcs[i].update();
+                if(!isOnlineMolten) {
+                    if(dNpcs[i].x > -3400 && dNpcs[i].y > -720 && dNpcs[i].x < -1700 && dNpcs[i].y < 880 || dNpcs[i].x > -1980 && dNpcs[i].y > -140 && dNpcs[i].x < -300 && dNpcs[i].y < 160 || dNpcs[i].x > -400 && dNpcs[i].y > -320 && dNpcs[i].x < 480 && dNpcs[i].y < 480) {
+                        
+                    } else {
+                        dNpcs[i].hp = -1;
+                    }
+                    for(var j = 0; j < dNpcs.length; j+=1) {
+                        if(i !== j) {
+                            dNpcs[i].collide(dNpcs[j], i, j)
+                        }
+                    }
+                }
+                if(dNpcs[i].hp <= 0) {
+                    if(!isOnlineMolten) {
+                        changeGems(dNpcs[i].gems);
+                        if(dNpcs[i].team === "enemy") {
+                            player.exp+=dNpcs[i].exp;
+                        }
+                    }
+                    dNpcs.splice(i, 1);
+                }
+            }
+            for(var i = projectiles.length - 1; i >= 0; i-=1) {
+                projectiles[i].draw();
+                projectiles[i].update();
+                for(var j = 0; j < dNpcs.length; j+=1) {
+                    projectiles[i].collide(dNpcs[j])
+                }
+                projectiles[i].collide(player);
+                if(projectiles[i].life <= 0) {
+                    projectiles.splice(i, 1)
+                }
+            }
+            textAlign("center");
+            for(var i = popUps.length - 1; i >= 0; i-=1) {
+                popUps[i].draw();
+                popUps[i].update();
+                if(popUps[i].lifeTime <= 0) {
+                    popUps.splice(i, 1);
+                }
+            }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
+            cam = {
+                x: lerp(cam.x, player.x - canvas.width/2, 0.04),
+                y: lerp(cam.y, player.y - canvas.height/2, 0.04),
+            }
+            if(!isOnlineMolten && eD <= 0) {
+                player.x = 0;
+                player.y = 17550;
+                popUps.push(new popUp("Doungen Cleared [+200000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+                changeGems(200000);
+                player.exp+=30000;
+                scene = "adventure";
+                grass = [];
+                for(var i = 0; i < 10; i+=1) {
+                    grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+                }
+                if(quest[0] == "C" && quest[1] == "l" && quest[6] == "3" && quest[8] == "D" && quest[9] == "o") {
+                    doungensCleared+=1;
+                    quest = "Clear 3 Doungens: " + doungensCleared + "/" + "3"
+                    if(doungensCleared >= 3) {
+                        popUps.push(new popUp("Quest Complete [+2000000 Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 50, 300));
+                        changeGems(2000000);
+                        player.exp+=10000;
+                        quest = "None";
+                    }
+                }
+            }
+            if(player.hp <= 0) {
+                player.x = 200;
+                player.y = 0;
+                player.hp = player.maxHp;
+                scene = "adventure"
+                if(isOnlineMolten) window.mp.leaveDungeon(200, 0);
+                grass = [];
+                for(var i = 0; i < 10; i+=1) {
+                    grass.push([random(0, canvas.width) + cam.x, random(0, canvas.height) + cam.y])
+                }
+            }
+        break;
+        case "spellbook":
+            fill(40, 40, 40);
+            rect(0, 0, canvas.width, canvas.height);
+            for(var i = 0; i < 4; i+=1) {
+                for(var j = 0; j < 3; j+=1) {
+                    fill(0, 0, 0);
+                    rect(canvas.width/2 + 225 - (i * 220), 195 + j * 100, 210, 95);
+                    fill(35, 35, 35);
+                    rect(canvas.width/2 + 230 - (i * 220), 200 + j * 100, 200, 60);
+                    fill(255, 255, 255);
+                    ctx.textAlign = "center"
+                    text(player.spellInventory[i + j * 4], canvas.width/2 + 330 - (i * 220), 245 + j * 100, 30);
 
-        canvas.style.cursor = UI.getCursor(ui);
-
-        requestAnimationFrame(loop);
+                    
+                    button(canvas.width/2 + 230 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
+                        player.atkE = player.spellInventory[i + j * 4];
+                    }, ["E", 20]);
+                    button(canvas.width/2 + 280 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
+                        player.atkF = player.spellInventory[i + j * 4];
+                    }, ["F", 20]);
+                    button(canvas.width/2 + 330 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
+                        player.atkQ = player.spellInventory[i + j * 4];
+                    }, ["Q", 20]);
+                    button(canvas.width/2 + 380 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
+                        player.atkC = player.spellInventory[i + j * 4];
+                    }, ["C", 20]);
+                }
+            }
+            button(canvas.width/2 - 420, 110, 200, 30, [35, 35, 35], function() {
+                
+            }, [player.atkE, 20]);
+            text("E", canvas.width/2 - 320, 180, 30);
+            button(canvas.width/2 - 210, 110, 200, 30, [35, 35, 35], function() {
+                
+            }, [player.atkF, 20]);
+            text("F", canvas.width/2 - 110, 180, 30);
+            button(canvas.width/2, 110, 200, 30, [35, 35, 35], function() {
+                
+            }, [player.atkQ, 20]);
+            text("Q", canvas.width/2 + 100, 180, 30);
+            button(canvas.width/2 + 210, 110, 200, 30, [35, 35, 35], function() {
+                
+            }, [player.atkC, 20]);
+            text("C", canvas.width/2 + 310, 180, 30);
+        break;
     }
-
-    requestAnimationFrame(loop);
-})();
+    if(scene == "spellbook") {
+        button(canvas.width - 110, 10, 100, 50, [100, 100, 100], function() {
+            scene = lastS;
+        }, ["Exit", 17])
+    } else {
+        button(canvas.width - 110, 10, 100, 50, [100, 100, 100], function() {
+            lastS = scene;
+            scene = "spellbook";
+        }, ["Spell Book", 17])
+    }
+    if(player.upgradeOn < player.upgrades) {
+      fill(0, 0, 0, 0.5);
+      rect(0, 0, canvas.width, canvas.height);
+      fill(0, 0, 0);
+      textAlign("center");
+      text("Choose an upgrade", canvas.width/2, 50, 50);
+      if(player.upgradeOn % 5 !== 0) {
+          if(player.upgradeOn % 2 == 0) {
+              button(canvas.width/2 - 200, 150, 190, 50, [50, 50, 50], function() {
+                  player.manaRegen+=0.005;
+                  player.upgradeOn+=1;
+                  buy.play();
+                  clicked = false;
+              }, ["Mana Regen", 20]);
+              button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
+                  player.maxMana+=50;
+                  player.upgradeOn+=1;
+                  buy.play();
+                  clicked = false;
+              }, ["Max Mana", 20]);
+              button(canvas.width/2 + 10, 210, 190, 50, [50, 50, 50], function() {
+                  player.maxHp = parseInt(player.maxHp);
+                  player.maxHp+=50;
+                  player.hp = player.maxHp
+                  player.upgradeOn+=1;
+                  buy.play();
+                  clicked = false;
+              }, ["Max Hp", 20]);
+              button(canvas.width/2 - 200, 210, 190, 50, [50, 50, 50], function() {
+                  player.hpRegen+=0.005;
+                  player.upgradeOn+=1;
+                  buy.play();
+                  clicked = false;
+              }, ["Hp Regen", 20]);
+          } else {
+              button(canvas.width/2 - 200, 150, 190, 50, [50, 50, 50], function() {
+                  player.strength+=5;
+                  player.upgradeOn+=1;
+                  clicked = false;
+              }, ["Strength", 20]);
+              if(player.spd < 8) {
+                  button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
+                      player.spd+=0.2;
+                      player.upgradeOn+=1;
+                      buy.play();
+                      clicked = false;
+                  }, ["Speed", 20]);
+              } else {
+                  button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
+                      buy.play();
+                      clicked = false;
+                  }, ["Speed [MAXED]", 20]);
+              }
+              button(canvas.width/2 + 10, 210, 190, 50, [50, 50, 50], function() {
+                  player.maxStamina = parseInt(player.maxStamina);
+                  player.maxStamina+=50;
+                  player.stamina = player.maxStamina;
+                  player.upgradeOn+=1;
+                  buy.play();
+                  clicked = false;
+              }, ["Max Stamina", 20]);
+              button(canvas.width/2 - 200, 210, 190, 50, [50, 50, 50], function() {
+                  player.staminaRegen+=0.005;
+                  player.upgradeOn+=1;
+                  buy.play();
+                  clicked = false;
+              }, ["Hp Regen", 20]);
+          }
+      } else {
+          button(canvas.width/2 - 200, 150, 190, 50, [50, 50, 50], function() {
+              player.maxMana = parseInt(player.maxMana);
+              player.maxMana+=200;
+              player.mana = player.maxMana;
+              player.upgradeOn+=1;
+              buy.play();
+              clicked = false;
+          }, ["A lot of Max Mana", 20]);
+          button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
+              player.maxHp = parseInt(player.maxHp);
+              player.maxHp+=200;
+              player.hp = player.maxHp
+              player.upgradeOn+=1;
+              buy.play();
+              clicked = false;
+          }, ["A lot of Max Hp", 20]);
+      }
+  }
+    if(window.mp) {
+        window.mp.tick(player, scene);
+        window.mp.drawHUD();
+    }
+    clicked = false;
+    gemCounter = lerp(gemCounter, gems, 0.05);
+    fill(10, 5, 7);
+    textAlign("left");
+    text("Gems: " + round(gemCounter) + " Lvl: " + round(player.upgrades), 10, 35, 20);
+    text("Quest: " + quest, 10, 55, 20);
+    text("Position: " + round(player.x/10) + ", " + round(player.y/10), 10, 75, 20)
+    text("Base Position: 195, 15", 10, 95, 20);
+    if(keys[66] && itemCoolDown <= 0) {
+        if(manaPotionT1 > 0) {
+            player.mana+=player.maxMana/10;
+            manaPotionT1-=1;
+            player.mana = constrain(player.mana, -1, player.maxMana)
+            itemCoolDown = 100;
+        }
+    }
+    if(keys[77] && itemCoolDown <= 0) {
+        if(bandagesT1 > 0) {
+            player.hp+=player.maxHp/10;
+            bandagesT1-=1;
+            player.hp = constrain(player.hp, -1, player.maxHp)
+            itemCoolDown = 100;
+        }
+    }
+    if(frameCount % 500 === 0) {
+        localStorage.setItem("x", parseInt(player.x));
+        localStorage.setItem("y", parseInt(player.y));       
+        localStorage.setItem("hp", parseInt(player.hp));
+        localStorage.setItem("maxHp", parseInt(player.maxHp));
+        localStorage.setItem("mana", parseInt(player.mana));
+        localStorage.setItem("maxMana", parseInt(player.maxMana));
+        localStorage.setItem("manaRegen", player.manaRegen);
+        localStorage.setItem("maxStamina", parseInt(player.maxStamina));
+        localStorage.setItem("stamina", parseInt(player.stamina));
+        localStorage.setItem("staminaRegen", player.staminaRegen);
+        localStorage.setItem("lvl", parseInt(player.lvl));
+        localStorage.setItem("exp", parseInt(player.exp));
+        localStorage.setItem("strength", parseInt(player.strength));
+        localStorage.setItem("hpRegen", player.hpRegen);
+        localStorage.setItem("atkE", player.atkE);
+        localStorage.setItem("atkC", player.atkC);
+        localStorage.setItem("atkF", player.atkF);
+        localStorage.setItem("atkQ", player.atkQ);
+        localStorage.setItem("spd", player.spd);
+        localStorage.setItem("bandagesT1", bandagesT1);
+        localStorage.setItem("manaPotionT1", manaPotionT1)
+        localStorage.setItem("weponDamage", player.weponDamage);
+        localStorage.setItem("wepon", player.wepon);
+        localStorage.setItem("atkE", player.atkE)
+        localStorage.setItem("reload", player.reload)
+        localStorage.setItem("weponCollision", player.weponCollision);
+        localStorage.setItem("armor", player.armor);
+        localStorage.setItem("armorPoint", player.armorPoint)
+        localStorage.setItem("inventory", player.inventory);
+        localStorage.setItem("upgrades", player.upgrades);
+        localStorage.setItem("upgradeOn", player.upgradeOn);
+        localStorage.setItem("owned", owns);
+        localStorage.setItem("version", version);
+        localStorage.setItem("spellInventory", player.spellInventory)
+    }
+    slimes = 0;
+    Goblins = 0;
+    orcs = 0;
+    elves = 0;
+    yetis = 0;
+    ghosts = 0;
+    allySlimes = 0;
+    GoblinBoss = 0;
+    rockPeople = 0;
+    rockGiants = 0;
+    kingSlimes = 0;
+    snowmen = 0;
+    guards = 0;
+    moltenMonsters = 0;
+    swordElves = 0;
+    itemCoolDown-=1;
+    frameCount+=1;
+    eD = 0;
+};
+if(window.mp) {
+    window.mp.connect();
+}
+start();

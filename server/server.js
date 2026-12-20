@@ -1,763 +1,901 @@
-/**
- * Multiplayer Adventure Game — Express + Socket.IO Authoritative Game Server.
- *
- * Manages:
- * - Lobbies (including drop-in joining of 'in_game' lobbies)
- * - Local scrypt-authenticated Accounts & Profile Save/Load
- * - Per-lobby LobbyWorld instances stepped at 25 Hz with per-zone snapshots
- * - Zero-lag event-driven combat, gathering, dungeons, economy, crafting, quests, and atomic trading
- */
-'use strict';
-
 const { GameServer } = require('./GameServer');
-const {
-    registerAccount,
-    loginAccount,
-    saveAccountProgress
-} = require('./accountStore');
-const {
-    LobbyWorld,
-    createDefaultProfile,
-    sanitizeProfile
-} = require('./worldSim');
 
 const server = new GameServer({
     port: process.env.PORT || 3000
 });
 
+// =========================================================
+// EXACT ADVENTURE GAME 1.0 CONSTANTS (NPCS, WALLS, DUNGEONS)
+// =========================================================
+
+// Server runs at 50 Hz; original client setInterval(draw, 1) runs ~100-150 Hz.
+// Scaling tick velocity/cooldowns by SIM_SCALE keeps pacing identical across all PCs.
+const SIM_SCALE = 2.0;
+
+const BASE_WALLS = [
+    { x: -230, y: -650, w: 60, h: 575 },
+    { x: -230, y: 100, w: 60, h: 550 },
+    { x: -230, y: 600, w: 1059, h: 130 },
+    { x: -230, y: -700, w: 1000, h: 130 },
+    { x: 770, y: -700, w: 60, h: 1360 },
+    { x: 50, y: -425, w: 200, h: 175 },
+    { x: 300, y: -425, w: 200, h: 175 },
+    { x: 50, y: -125, w: 200, h: 175 },
+    { x: 300, y: -125, w: 200, h: 175 }
+];
+
+const CORRIDOR_DUNGEON_WALLS = [
+    { x: -3400, y: -800, w: 1520, h: 160 },
+    { x: -3400, y: 800, w: 1600, h: 160 },
+    { x: -3480, y: -800, w: 160, h: 1720 },
+    { x: -1880, y: -800, w: 160, h: 730 },
+    { x: -1880, y: 100, w: 160, h: 800 },
+    { x: -400, y: -400, w: 800, h: 160 },
+    { x: -400, y: 400, w: 800, h: 160 },
+    { x: 400, y: -400, w: 160, h: 880 },
+    { x: -480, y: -400, w: 160, h: 330 },
+    { x: -480, y: 100, w: 160, h: 480 },
+    { x: -1880, y: -230, w: 1400, h: 160 },
+    { x: -1880, y: 100, w: 1400, h: 160 }
+];
+
+const NPC_DEFS = {
+    'Guard': { hp: 100, dmgWay: 'hit', dmg: 20, size: 15, reload: 20, spd: 1.5, range: 500, atkRange: 50, exp: 0, weight: 0.95, knockBack: 2, gems: 0, blockChance: 0 },
+    'Slime Lv. 1': { hp: 40, dmgWay: 'hit', dmg: 10, size: 15, reload: 50, spd: 4.8, range: 500, atkRange: 50, exp: 20, weight: 0.95, jumpCool: 100, jumpReset: 180, knockBack: 3, gems: 22, blockChance: 0 },
+    'Slime Lv. 2': { hp: 220, dmgWay: 'hit', dmg: 40, size: 25, reload: 25, spd: 9.6, range: 1000, atkRange: 90, exp: 26, weight: 0.94, jumpCool: 80, jumpReset: 170, knockBack: 6, gems: 30, blockChance: 1 },
+    'Slime Lv. 3': { hp: 1040, dmgWay: 'hit', dmg: 280, size: 20, reload: 25, spd: 9.6, range: 1000, atkRange: 80, exp: 40, weight: 0.94, jumpCool: 80, jumpReset: 160, knockBack: 6, gems: 40, blockChance: 2 },
+    'Slime Lv. 4': { hp: 5340, dmgWay: 'hit', dmg: 780, size: 25, reload: 25, spd: 9.6, range: 1000, atkRange: 120, exp: 50, weight: 0.94, jumpCool: 80, jumpReset: 75, knockBack: 6, gems: 60, blockChance: 2 },
+    'Slime Lv. 5': { hp: 20340, dmgWay: 'hit', dmg: 5880, size: 70, reload: 25, spd: 13.8, range: 1000, atkRange: 200, exp: 60, weight: 0.94, jumpCool: 80, jumpReset: 175, knockBack: 6, gems: 250, blockChance: 2 },
+    'KingSlime Lv. 1': { hp: 1000, dmgWay: 'hit', dmg: 100, size: 35, reload: 40, spd: 14.4, range: 1200, atkRange: 100, exp: 100, weight: 0.93, jumpCool: 80, jumpReset: 280, knockBack: 12, gems: 169, blockChance: 3 },
+    'Rock Giant Lv. 1': { hp: 1500, dmgWay: 'hit', dmg: 300, size: 60, reload: 320, spd: 4, range: 1000, atkRange: 160, exp: 610, weight: 0.98, knockBack: 20, gems: 223, blockChance: 50 },
+    'Rock Person Lv. 1': { hp: 1400, dmgWay: 'hit', dmg: 350, size: 30, reload: 80, spd: 2, range: 1000, atkRange: 140, exp: 610, weight: 0.98, knockBack: 10, gems: 202, blockChance: 25 },
+    'ghost': { hp: 28000, dmgWay: 'hit', dmg: 1480, size: 25, reload: 15, spd: 4.8, range: 900, atkRange: 50, exp: 301, weight: 0.99, knockBack: 6, gems: 428, blockChance: 10 },
+    'Goblin': { hp: 400, dmgWay: 'hit', dmg: 100, size: 20, reload: 30, spd: 2.2, range: 700, atkRange: 50, exp: 105, weight: 0.99, knockBack: 6, gems: 415, blockChance: 15 },
+    'GoblinBoss': { hp: 36000, dmgWay: 'hit', dmg: 100, size: 40, reload: 100, spd: 3.2, range: 700, atkRange: 90, exp: 1000, weight: 0.99, knockBack: 15, gems: 1342, blockChance: 30 },
+    'Orc': { hp: 2500, dmgWay: 'hit', dmg: 600, size: 25, reload: 40, spd: 3, range: 500, atkRange: 70, exp: 600, weight: 0.99, knockBack: 9, gems: 1530, blockChance: 30 },
+    'Yeti': { hp: 9000, dmgWay: 'hit', dmg: 9000, size: 30, reload: 130, spd: 1.3, range: 190, atkRange: 70, exp: 1200, weight: 0.99, knockBack: 9, gems: 1612, blockChance: 5 },
+    'Snowman': { hp: 6000, dmgWay: 'shoot', dmg: 'snowball', size: 20, reload: 80, spd: 1.3, range: 1900, atkRange: 150, exp: 2000, weight: 0.99, knockBack: 9, gems: 1900, blockChance: 1, accuracy: 0.1 },
+    'Elf': { hp: 14000, dmgWay: 'shoot', dmg: 'elf arrow', size: 25, reload: 60, spd: 2, range: 1800, atkRange: 150, exp: 4000, weight: 0.9, knockBack: 9, gems: 8012, blockChance: 1, accuracy: 0.01 },
+    'Elf Warrior': { hp: 100000, dmgWay: 'hit', dmg: 120000, size: 25, reload: 140, spd: 2, range: 1800, atkRange: 200, exp: 5000, weight: 0.9, knockBack: 13, gems: 9925, blockChance: 1 },
+    'Molten Monster': { hp: 7000000, dmgWay: 'hit', dmg: 200000, size: 40, reload: 120, spd: 3, range: 1800, atkRange: 100, exp: 10000, weight: 0.3, knockBack: 5, gems: 6012, blockChance: 90 },
+    'Dungeon Goblin': { hp: 2100, dmgWay: 'hit', dmg: 300, size: 20, reload: 25, spd: 1.5, range: 700, atkRange: 50, exp: 706, weight: 0.98, knockBack: 9, gems: 506, blockChance: 20 },
+    'Dungeon Goblin Boss': { hp: 100000, dmgWay: 'hit', dmg: 968, size: 40, reload: 25, spd: 2.3, range: 800, atkRange: 200, exp: 1030, weight: 0.98, knockBack: 9, gems: 1323, blockChance: 70 },
+    'Dungeon Yeti': { hp: 10000, dmgWay: 'hit', dmg: 9000, size: 40, reload: 130, spd: 1.3, range: 1900, atkRange: 70, exp: 1500, weight: 0.99, knockBack: 9, gems: 2120, blockChance: 90 },
+    'Dungeon Yeti Boss': { hp: 800000, dmgWay: 'hit', dmg: 100000, size: 65, reload: 100, spd: 3, range: 1900, atkRange: 201, exp: 2000, weight: 0.99, knockBack: 18, gems: 3120, blockChance: 90 },
+    'Dungeon Snowman': { hp: 4800, dmgWay: 'shoot', dmg: 'snowball2', size: 25, reload: 40, spd: 1.3, range: 1900, atkRange: 60, exp: 1500, weight: 0.99, knockBack: 9, gems: 2210, blockChance: 30, accuracy: 0.1 },
+    'Dungeon Elf': { hp: 1000000, dmgWay: 'shoot', dmg: 'elf arrow', size: 35, reload: 1000, spd: 2, range: 1800, atkRange: 150, exp: 2000, weight: 0.9, knockBack: 9, gems: 4012, blockChance: 1, accuracy: 0.01 },
+    'Dungeon Elf Warrior': { hp: 1500000, dmgWay: 'hit', dmg: 500000, size: 30, reload: 140, spd: 2, range: 1800, atkRange: 200, exp: 10000, weight: 0.9, knockBack: 13, gems: 8925, blockChance: 1 },
+    'Dungeon Elf Boss': { hp: 15000000, dmgWay: 'hit', dmg: 800000, size: 60, reload: 50, spd: 4, range: 1800, atkRange: 250, exp: 60000, weight: 0.1, knockBack: 10, gems: 60120, blockChance: 90 },
+    'Dungeon Molten Monster': { hp: 1500000, dmgWay: 'hit', dmg: 1000000, size: 40, reload: 120, spd: 3, range: 1800, atkRange: 250, exp: 20000, weight: 0.3, knockBack: 5, gems: 10012, blockChance: 90 },
+    'Dungeon Molten Boss': { hp: 30000000, dmgWay: 'hit', dmg: 16000000, size: 60, reload: 200, spd: 4, range: 900, atkRange: 200, exp: 100000, weight: 0, knockBack: 10, gems: 20120, blockChance: 90 }
+};
+
+const SLIME_TYPES = new Set([
+    'Slime Lv. 1', 'Slime Lv. 2', 'Slime Lv. 3', 'Slime Lv. 4', 'Slime Lv. 5', 'KingSlime Lv. 1'
+]);
+
+const DUNGEON_REWARDS = {
+    'Desert Dungeon': { gems: 50000, exp: 1000, exitX: -18550, exitY: 0 },
+    'Snow Dungeon': { gems: 150000, exp: 15000, exitX: 16550, exitY: 0 },
+    'Elf Dungeon': { gems: 250000, exp: 15000, exitX: 0, exitY: -19550 },
+    'Molten Dungeon': { gems: 200000, exp: 30000, exitX: 0, exitY: 17550 }
+};
+
+const DESERT_LAYOUTS = [
+    [0, 1, 1, 3, 2, 3, -1],
+    [3, 3, 3, 2, 2, 2, -1]
+];
+
+const OVERWORLD_SPAWNS = [
+    { type: 'Slime Lv. 1', cap: 10, minX: -2000, maxX: -400, minY: -750, maxY: 750, minUpgrades: 0 },
+    { type: 'Goblin', cap: 10, minX: -6300, maxX: -5400, minY: -1000, maxY: 1000, minUpgrades: 0 },
+    { type: 'ghost', cap: 5, minX: 3000, maxX: 9600, minY: -1500, maxY: 1500, minUpgrades: 0 },
+    { type: 'Rock Person Lv. 1', cap: 2, minX: -15500, maxX: -10600, minY: -1500, maxY: 1500, minUpgrades: 0 },
+    { type: 'Orc', cap: 6, minX: -10500, maxX: -7600, minY: -500, maxY: 500, minUpgrades: 0 },
+    { type: 'Yeti', cap: 5, minX: 2500, maxX: 15600, minY: -1500, maxY: 1500, minUpgrades: 0 },
+    { type: 'Snowman', cap: 7, minX: 2500, maxX: 15600, minY: -1500, maxY: 1500, minUpgrades: 0 },
+    { type: 'Elf', cap: 8, minX: -2000, maxX: 2000, minY: -11000, maxY: -10000, minUpgrades: 0 },
+    { type: 'Elf Warrior', cap: 7, minX: -2000, maxX: 2000, minY: -12000, maxY: -11000, minUpgrades: 0 },
+    { type: 'Molten Monster', cap: 20, minX: -2000, maxX: 2000, minY: 10000, maxY: 15000, minUpgrades: 0 },
+    { type: 'KingSlime Lv. 1', cap: 2, minX: -1500, maxX: -900, minY: -600, maxY: 600, minUpgrades: 11, boss: true },
+    { type: 'GoblinBoss', cap: 2, minX: -10350, maxX: -9550, minY: -100, maxY: 100, minUpgrades: 20, boss: true },
+    { type: 'Rock Giant Lv. 1', cap: 2, minX: -10950, maxX: -9050, minY: -100, maxY: 100, minUpgrades: 30, boss: true }
+];
+
+// =========================================================
+// SHARED WORLD STATE (SINGLE SERVER — NO LOBBIES)
+// =========================================================
+
+const players = new Map();       // clientId -> player snapshot
+const overworldNpcs = new Map(); // npcId -> npc state
+const dungeons = {
+    'Desert Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() },
+    'Snow Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() },
+    'Elf Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() },
+    'Molten Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() }
+};
+
+let nextNpcId = 1;
 let nextMessageId = 1;
-let autosaveAccumulator = 0;
-const AUTOSAVE_INTERVAL_SEC = 30;
+let serverTick = 0;
 
-// =========================================================
-// LOBBY STATE & HELPERS
-// =========================================================
-
-// lobbyId -> { id, name, hostId, maxPlayers, status, members: [{ id, ready }], world: LobbyWorld | null }
-const lobbies = new Map();
-
-function generateLobbyCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-        let code = '';
-        for (let i = 0; i < 4; i += 1) {
-            code += chars[Math.floor(Math.random() * chars.length)];
-        }
-        if (!lobbies.has(code)) return code;
-    }
-    return String(Math.floor(1000 + Math.random() * 9000));
+function rand(min, max) {
+    return min + Math.random() * (max - min);
 }
 
-function getClientLobby(clientId) {
-    for (const lobby of lobbies.values()) {
-        if (lobby.members.some((m) => m.id === clientId)) {
-            return lobby;
-        }
-    }
+function dist(x1, y1, x2, y2) {
+    return Math.hypot(x1 - x2, y1 - y2);
+}
+
+function getNpcMapForScene(sceneName) {
+    if (sceneName === 'adventure') return overworldNpcs;
+    if (dungeons[sceneName]) return dungeons[sceneName].npcs;
     return null;
 }
 
-function serializeLobby(lobby) {
-    const members = lobby.members.map((m) => {
-        const c = server.get_client(m.id);
-        const worldPlayer = lobby.world ? lobby.world.getPlayer(m.id) : null;
-        return {
-            id: m.id,
-            name: c ? c.name : 'Unknown',
-            color: c ? c.color : '#38bdf8',
-            ping: c ? c.ping : 0,
-            ready: m.ready,
-            isHost: m.id === lobby.hostId,
-            level: worldPlayer ? worldPlayer.profile.level : (c && c.state.savedProfile ? c.state.savedProfile.level : 1),
-            zone: worldPlayer ? worldPlayer.zone : 'overworld'
-        };
-    });
+function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
+    const def = NPC_DEFS[type];
+    if (!def) return null;
 
+    const id = `n_${nextNpcId++}`;
+    const npc = {
+        id,
+        scene: sceneName,
+        x,
+        y,
+        spawnX: x,
+        spawnY: y,
+        spawnRoom: extra.spawnRoom !== undefined ? extra.spawnRoom : -1,
+        aX: 0,
+        aY: 0,
+        type,
+        team,
+        ownerId: extra.ownerId || null,
+        hp: def.hp,
+        maxHp: def.hp,
+        dmgWay: def.dmgWay,
+        dmg: def.dmg,
+        size: def.size,
+        reload: def.reload,
+        lastAttack: Math.floor(Math.random() * 20),
+        daggerR: 100,
+        spd: def.spd,
+        range: def.range,
+        atkRange: def.atkRange,
+        exp: team === 'enemy' ? def.exp : 0,
+        gems: team === 'enemy' ? def.gems : 0,
+        weight: def.weight,
+        knockBack: def.knockBack,
+        blockChance: def.blockChance,
+        accuracy: def.accuracy || 0.05,
+        jumpCool: def.jumpCool ? Math.floor(rand(20, def.jumpCool)) : 0,
+        jumpReset: def.jumpReset || 160,
+        r: 0,
+        rChange: rand(-0.5, 0.5),
+        closestX: x,
+        closestY: y,
+        effects: [],
+        damagedBy: new Set(),
+        ttl: team === 'ally' ? 50 * 90 : null // Summoned allied slimes last 90s
+    };
+
+    const map = getNpcMapForScene(sceneName);
+    if (map) map.set(id, npc);
+    return npc;
+}
+
+function serializeNpc(n) {
     return {
-        id: lobby.id,
-        name: lobby.name,
-        hostId: lobby.hostId,
-        maxPlayers: lobby.maxPlayers,
-        status: lobby.status,
-        playerCount: members.length,
-        worldSeed: lobby.world ? lobby.world.worldSeed : null,
-        members
+        id: n.id,
+        type: n.type,
+        team: n.team,
+        x: Math.round(n.x * 10) / 10,
+        y: Math.round(n.y * 10) / 10,
+        r: Math.round(n.r * 1000) / 1000,
+        rChange: Math.round(n.rChange * 1000) / 1000,
+        hp: Math.round(n.hp * 10) / 10,
+        maxHp: n.maxHp,
+        spawnRoom: n.spawnRoom
     };
 }
 
-function getLobbiesSummary() {
-    return Array.from(lobbies.values()).map((lobby) => serializeLobby(lobby));
+function getAllPlayersList() {
+    return Array.from(players.values());
 }
 
-function broadcastLobbiesList() {
-    server.broadcast({
-        type: 'lobbies_list',
-        lobbies: getLobbiesSummary()
-    });
+function getNearbySerializedNpcs(sceneName, px, py) {
+    const map = getNpcMapForScene(sceneName);
+    if (!map) return [];
+    const list = [];
+    const isDungeon = sceneName !== 'adventure';
+    for (const n of map.values()) {
+        if (isDungeon || dist(n.x, n.y, px, py) <= 2600) {
+            list.push(serializeNpc(n));
+        }
+    }
+    return list;
 }
 
-function persistClientAccount(client, profileOverride = null) {
-    if (!client) return false;
-    const lobby = getClientLobby(client.id);
-    let profile = profileOverride;
-    if (!profile && lobby && lobby.world) {
-        profile = lobby.world.exportPlayerProfile(client.id);
+function broadcastToScene(sceneName, packet, excludeId = null) {
+    for (const [cid, p] of players.entries()) {
+        if (cid === excludeId) continue;
+        if (p.scene !== sceneName) continue;
+        const client = server.get_client(cid);
+        if (client) client.send_packet(packet);
     }
-    if (!profile && client.state.savedProfile) {
-        profile = client.state.savedProfile;
-    }
-    if (!profile) return false;
-
-    const clean = sanitizeProfile(profile);
-    client.state.savedProfile = clean;
-
-    if (client.state.accountUsername) {
-        const res = saveAccountProgress(client.state.accountUsername, clean);
-        return Boolean(res && res.ok);
-    }
-    return false;
 }
 
-function createLobbyWorld(lobby) {
-    const world = new LobbyWorld(lobby.id, {
-        onEvent: (zoneId, packet) => {
-            if (zoneId === '*') {
-                server.broadcast_to_room(`lobby_${lobby.id}`, packet);
-                return;
+function maintainOverworldSpawns() {
+    const counts = {};
+    for (const n of overworldNpcs.values()) {
+        if (n.team !== 'enemy') continue;
+        counts[n.type] = (counts[n.type] || 0) + 1;
+    }
+
+    let maxPlayerUpgrades = 1;
+    for (const p of players.values()) {
+        if (p.upgrades > maxPlayerUpgrades) maxPlayerUpgrades = p.upgrades;
+    }
+
+    for (let i = 0; i < OVERWORLD_SPAWNS.length; i += 1) {
+        const cfg = OVERWORLD_SPAWNS[i];
+        if (cfg.boss && serverTick % 120 !== 0) continue;
+        if (maxPlayerUpgrades < cfg.minUpgrades) continue;
+        const current = counts[cfg.type] || 0;
+        for (let k = current; k < cfg.cap; k += 1) {
+            createNpc('adventure', rand(cfg.minX, cfg.maxX), rand(cfg.minY, cfg.maxY), cfg.type, 'enemy');
+        }
+    }
+}
+
+function populateDungeon(dungeonName) {
+    const d = dungeons[dungeonName];
+    if (!d) return;
+    d.npcs.clear();
+    d.active = true;
+
+    if (dungeonName === 'Desert Dungeon') {
+        d.layout = DESERT_LAYOUTS[Math.floor(Math.random() * DESERT_LAYOUTS.length)];
+        let sx = 0;
+        let sy = 0;
+        for (let i = 0; i < d.layout.length; i += 1) {
+            if (d.layout[i] === 0) sy -= 800;
+            else if (d.layout[i] === 1) sx -= 800;
+            else if (d.layout[i] === 2) sx += 800;
+            else if (d.layout[i] === 3) sy += 800;
+
+            if (i === 0) {
+                createNpc(dungeonName, sx + 50, sy + 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+            } else if (i === 1) {
+                createNpc(dungeonName, sx + 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx, sy + 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+            } else if (i === 2) {
+                createNpc(dungeonName, sx + 50, sy + 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 50, sy + 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx + 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+            } else if (i === 3) {
+                createNpc(dungeonName, sx + 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx, sy + 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+            } else if (i === 4) {
+                createNpc(dungeonName, sx + 50, sy + 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 50, sy + 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx + 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+            } else if (i === 5) {
+                createNpc(dungeonName, sx + 100, sy + 100, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 100, sy - 100, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx - 100, sy + 100, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx + 50, sy - 50, 'Dungeon Goblin', 'enemy', { spawnRoom: i });
+                createNpc(dungeonName, sx, sy, 'Dungeon Goblin Boss', 'enemy', { spawnRoom: i });
             }
-            const recipientIds = world.getZonePlayerIds(zoneId);
-            for (let i = 0; i < recipientIds.length; i += 1) {
-                server.send_packet(recipientIds[i], packet);
+        }
+        return;
+    }
+
+    // Snow, Elf, and Molten Dungeons share the 3-chamber arena (-3400..480)
+    const spec = {
+        'Snow Dungeon': { melee: 'Dungeon Yeti', ranged: 'Dungeon Snowman', boss: 'Dungeon Yeti Boss' },
+        'Elf Dungeon': { melee: 'Dungeon Elf Warrior', ranged: 'Dungeon Elf', boss: 'Dungeon Elf Boss' },
+        'Molten Dungeon': { melee: 'Dungeon Molten Monster', ranged: 'Dungeon Molten Monster', boss: 'Dungeon Molten Boss' }
+    }[dungeonName];
+
+    if (!spec) return;
+
+    // Hallway vanguard
+    createNpc(dungeonName, -850, -30, spec.melee, 'enemy');
+    createNpc(dungeonName, -950, 30, spec.melee, 'enemy');
+    createNpc(dungeonName, -1350, 0, spec.ranged, 'enemy');
+    createNpc(dungeonName, -1550, -30, spec.melee, 'enemy');
+    createNpc(dungeonName, -1600, 30, spec.ranged, 'enemy');
+
+    // Boss chamber
+    createNpc(dungeonName, -2250, -250, spec.melee, 'enemy');
+    createNpc(dungeonName, -2250, 250, spec.melee, 'enemy');
+    createNpc(dungeonName, -2500, -350, spec.ranged, 'enemy');
+    createNpc(dungeonName, -2500, 350, spec.ranged, 'enemy');
+    createNpc(dungeonName, -2800, -200, spec.melee, 'enemy');
+    createNpc(dungeonName, -2800, 200, spec.melee, 'enemy');
+    createNpc(dungeonName, -2950, 0, spec.boss, 'enemy');
+}
+
+function cleanupEmptyDungeons() {
+    for (const [dName, d] of Object.entries(dungeons)) {
+        if (!d.active) continue;
+        let hasPlayers = false;
+        for (const p of players.values()) {
+            if (p.scene === dName) {
+                hasPlayers = true;
+                break;
             }
-        },
-        onClientPacket: (targetClientId, packet) => {
-            server.send_packet(targetClientId, packet);
         }
-    });
-    lobby.world = world;
-    return world;
+        if (!hasPlayers) {
+            d.active = false;
+            d.npcs.clear();
+        }
+    }
 }
 
-function spawnClientIntoWorld(lobby, client, guestSaveData = null) {
-    if (!lobby || !lobby.world || !client) return null;
-
-    const existing = lobby.world.getPlayer(client.id);
-    const saveData = client.state.savedProfile || guestSaveData || null;
-    const player = existing || lobby.world.addPlayer(client.id, {
-        name: client.name,
-        color: client.color,
-        saveData
-    });
-
-    const snapshot = lobby.world.getZoneSnapshot(player.zone);
-    client.send_packet({
-        type: 'world_init',
-        lobbyId: lobby.id,
-        worldSeed: lobby.world.worldSeed,
-        zone: player.zone,
-        spawn: { x: Math.round(player.x), y: Math.round(player.y) },
-        profile: lobby.world.exportPlayerProfile(client.id),
-        stats: Object.assign({}, player.stats),
-        snapshot
-    });
-
-    client.send_packet({
-        type: 'profile_update',
-        profile: lobby.world.exportPlayerProfile(client.id),
-        stats: Object.assign({}, player.stats),
-        hp: Math.round(player.hp),
-        mana: Math.round(player.mana),
-        stamina: Math.round(player.stamina)
-    });
-
-    return player;
+function collideNpcWithWalls(n, walls) {
+    for (let i = 0; i < walls.length; i += 1) {
+        const w = walls[i];
+        if (n.x + n.size > w.x && n.x - n.size < w.x + w.w && n.y + n.size > w.y && n.y - n.size < w.y + w.h) {
+            n.x -= n.aX;
+            n.y -= n.aY;
+            if (!(n.x + n.size < w.x + n.spd * 2 || n.x - n.size > w.x + w.w - n.spd * 2)) {
+                if (n.y < w.y + w.h / 2) n.y = w.y - n.size;
+                else n.y = w.y + w.h + n.size;
+            }
+            if (!(n.y + n.size < w.y + n.spd * 2 || n.y - n.size > w.y + w.h - n.spd * 2)) {
+                if (n.x < w.x + w.w / 2) n.x = w.x - n.size;
+                else n.x = w.x + w.w + n.size;
+            }
+        }
+    }
 }
 
-function removeClientFromLobby(client, notifyClient = false) {
-    const lobby = getClientLobby(client.id);
-    if (!lobby) return;
+function handleNpcDeath(n, killerId) {
+    const map = getNpcMapForScene(n.scene);
+    if (!map || !map.has(n.id)) return;
+    map.delete(n.id);
 
-    // Save progress & remove from active LobbyWorld if running
-    if (lobby.world) {
-        const exported = lobby.world.removePlayer(client.id);
-        if (exported) {
-            persistClientAccount(client, exported);
+    const participants = Array.from(n.damagedBy);
+    if (killerId && !participants.includes(killerId)) {
+        participants.push(killerId);
+    }
+
+    broadcastToScene(n.scene, {
+        type: 'enemy_died',
+        id: n.id,
+        scene: n.scene,
+        npcType: n.type,
+        team: n.team,
+        gems: n.gems,
+        exp: n.exp,
+        killerId: killerId || null,
+        participants
+    });
+
+    // Check if a dungeon was just cleared
+    if (n.scene !== 'adventure' && dungeons[n.scene] && n.team === 'enemy') {
+        let remainingEnemies = 0;
+        for (const other of map.values()) {
+            if (other.team === 'enemy') remainingEnemies += 1;
         }
-    } else {
-        persistClientAccount(client);
-    }
-
-    lobby.members = lobby.members.filter((m) => m.id !== client.id);
-    client.leave_room(`lobby_${lobby.id}`);
-
-    if (notifyClient) {
-        client.send_packet({ type: 'lobby_left' });
-    }
-
-    if (lobby.members.length === 0) {
-        lobby.world = null;
-        lobbies.delete(lobby.id);
-    } else {
-        if (lobby.hostId === client.id) {
-            lobby.hostId = lobby.members[0].id;
+        if (remainingEnemies === 0) {
+            const reward = DUNGEON_REWARDS[n.scene];
+            const dName = n.scene;
+            dungeons[dName].active = false;
+            dungeons[dName].npcs.clear();
+            broadcastToScene(dName, {
+                type: 'dungeon_cleared',
+                dungeon: dName,
+                gems: reward.gems,
+                exp: reward.exp,
+                exitX: reward.exitX,
+                exitY: reward.exitY
+            });
+            for (const p of players.values()) {
+                if (p.scene === dName) {
+                    p.scene = 'adventure';
+                    p.x = reward.exitX;
+                    p.y = reward.exitY;
+                }
+            }
         }
-        server.broadcast_to_room(`lobby_${lobby.id}`, {
-            type: 'lobby_updated',
-            lobby: serializeLobby(lobby)
-        });
     }
-
-    broadcastLobbiesList();
 }
+
+function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
+    if (scenePlayers.length === 0 || npcMap.size === 0) return;
+
+    const list = Array.from(npcMap.values());
+    const walls = sceneName === 'adventure'
+        ? BASE_WALLS
+        : (sceneName === 'Desert Dungeon' ? [] : CORRIDOR_DUNGEON_WALLS);
+
+    for (let i = 0; i < list.length; i += 1) {
+        const n = list[i];
+        if (!npcMap.has(n.id)) continue;
+
+        if (n.ttl !== null) {
+            n.ttl -= 1;
+            if (n.ttl <= 0) {
+                npcMap.delete(n.id);
+                broadcastToScene(sceneName, {
+                    type: 'enemy_died',
+                    id: n.id,
+                    scene: sceneName,
+                    npcType: n.type,
+                    team: n.team,
+                    gems: 0,
+                    exp: 0,
+                    killerId: null,
+                    participants: []
+                });
+                continue;
+            }
+        }
+
+        // Apply status effects (fire, decay, lightningS)
+        for (let eIdx = n.effects.length - 1; eIdx >= 0; eIdx -= 1) {
+            const eff = n.effects[eIdx];
+            n.hp -= (eff.dps || 0) * SIM_SCALE;
+            eff.ticks -= SIM_SCALE;
+            if (eff.ticks <= 0) n.effects.splice(eIdx, 1);
+        }
+        if (n.hp <= 0) {
+            handleNpcDeath(n, n.lastEffectAttacker || null);
+            continue;
+        }
+
+        // Only simulate active AI if a player in this scene is within 2400px
+        let nearestPlayer = null;
+        let nearestPlayerDist = Infinity;
+        for (let pIdx = 0; pIdx < scenePlayers.length; pIdx += 1) {
+            const p = scenePlayers[pIdx];
+            if (p.hp <= 0) continue;
+            const d = dist(n.x, n.y, p.x, p.y);
+            if (d < nearestPlayerDist) {
+                nearestPlayerDist = d;
+                nearestPlayer = p;
+            }
+        }
+
+        if (sceneName === 'adventure' && nearestPlayerDist > 2400) {
+            continue;
+        }
+
+        // Velocity & damping
+        n.x += n.aX;
+        n.y += n.aY;
+        const damp = Math.pow(n.weight, SIM_SCALE);
+        n.aX *= damp;
+        n.aY *= damp;
+
+        // Find target (nearest player or opposing team NPC within range)
+        let target = null;
+        let targetDist = n.range;
+        if (n.team === 'enemy' && nearestPlayer && nearestPlayerDist < targetDist) {
+            target = { x: nearestPlayer.x, y: nearestPlayer.y, size: 20, isPlayer: true };
+            targetDist = nearestPlayerDist;
+        }
+        for (let j = 0; j < list.length; j += 1) {
+            const other = list[j];
+            if (other === n || other.team === n.team || other.hp <= 0 || !npcMap.has(other.id)) continue;
+            const d = dist(n.x, n.y, other.x, other.y);
+            if (d < targetDist) {
+                target = { x: other.x, y: other.y, size: other.size, npcRef: other };
+                targetDist = d;
+            }
+        }
+
+        if (Math.random() < 0.004) {
+            n.rChange = rand(-0.5, 0.5);
+        }
+
+        if (target) {
+            n.r = Math.atan2(target.y - n.y, target.x - n.x);
+            if (serverTick % 45 === 0) {
+                n.closestX = target.x + rand(-n.size - target.size - 60, n.size + target.size + 60);
+                n.closestY = target.y + rand(-n.size - target.size - 60, n.size + target.size + 60);
+            } else if (targetDist < n.range * 0.5) {
+                n.closestX = target.x;
+                n.closestY = target.y;
+            }
+
+            // Ranged NPC attacks broadcast real projectiles to everyone in the scene
+            if (n.dmgWay === 'shoot' && n.lastAttack <= 0) {
+                const shootR = Math.atan2(target.y - n.y, target.x - n.x) + rand(-n.accuracy, n.accuracy);
+                broadcastToScene(sceneName, {
+                    type: 'enemy_projectile',
+                    scene: sceneName,
+                    x: Math.round(n.x * 10) / 10,
+                    y: Math.round(n.y * 10) / 10,
+                    r: Math.round(shootR * 1000) / 1000,
+                    projType: n.dmg,
+                    team: n.team
+                });
+                n.lastAttack = n.reload;
+            }
+
+            // Boss special attacks (exact original Dungeon Yeti Boss & Dungeon Elf Boss)
+            if (n.type === 'Dungeon Yeti Boss') {
+                const cycle = (serverTick * 2) % 2880;
+                if (cycle <= 360 && serverTick % 5 === 0) {
+                    broadcastToScene(sceneName, {
+                        type: 'enemy_projectile',
+                        scene: sceneName,
+                        x: Math.round(n.x * 10) / 10,
+                        y: Math.round(n.y * 10) / 10,
+                        r: Math.round((cycle * (Math.PI / 180)) * 1000) / 1000,
+                        projType: 'snowball2',
+                        team: 'enemy'
+                    });
+                } else if (cycle > 1440 && cycle < 1540 && serverTick % 3 === 0) {
+                    const shootR = Math.atan2(target.y - n.y, target.x - n.x);
+                    broadcastToScene(sceneName, {
+                        type: 'enemy_projectile',
+                        scene: sceneName,
+                        x: Math.round(n.x * 10) / 10,
+                        y: Math.round(n.y * 10) / 10,
+                        r: Math.round(shootR * 1000) / 1000,
+                        projType: 'snowball',
+                        team: 'enemy'
+                    });
+                }
+            } else if (n.type === 'Dungeon Elf Boss') {
+                n.daggerR -= SIM_SCALE;
+                if (n.daggerR <= 0) {
+                    const shootR = Math.atan2(target.y - n.y, target.x - n.x) + rand(-0.1, 0.1);
+                    broadcastToScene(sceneName, {
+                        type: 'enemy_projectile',
+                        scene: sceneName,
+                        x: Math.round(n.x * 10) / 10,
+                        y: Math.round(n.y * 10) / 10,
+                        r: Math.round(shootR * 1000) / 1000,
+                        projType: 'fireBall 1',
+                        team: 'enemy'
+                    });
+                    n.daggerR = 100;
+                }
+            }
+
+            // NPC-vs-NPC melee combat (allied slimes vs enemies)
+            if (target.npcRef && n.dmgWay === 'hit' && n.lastAttack <= 0 && targetDist < n.atkRange) {
+                const other = target.npcRef;
+                other.hp -= n.dmg;
+                const ang = Math.atan2(n.y - other.y, n.x - other.x);
+                other.aX = -Math.cos(ang) * n.knockBack;
+                other.aY = -Math.sin(ang) * n.knockBack;
+                n.lastAttack = n.reload;
+                if (n.ownerId) other.damagedBy.add(n.ownerId);
+                if (other.hp <= 0) {
+                    handleNpcDeath(other, n.ownerId);
+                }
+            }
+
+            // Movement: Slime jump vs continuous chase
+            if (SLIME_TYPES.has(n.type)) {
+                n.jumpCool -= SIM_SCALE;
+                if (n.jumpCool <= 0) {
+                    if (n.closestX < n.x || Math.random() < 0.1) n.aX -= n.spd + rand(-0.1, 0.1);
+                    else if (n.closestX > n.x || Math.random() < 0.1) n.aX += n.spd + rand(-0.1, 0.1);
+                    if (n.closestY < n.y || Math.random() < 0.1) n.aY -= n.spd + rand(-0.1, 0.1);
+                    else if (n.closestY > n.y || Math.random() < 0.1) n.aY += n.spd + rand(-0.1, 0.1);
+                    n.jumpCool = n.jumpReset + rand(-10, 10);
+                }
+            } else {
+                n.x += Math.cos(n.r + n.rChange) * n.spd * SIM_SCALE;
+                n.y += Math.sin(n.r + n.rChange) * n.spd * SIM_SCALE;
+            }
+        } else if (SLIME_TYPES.has(n.type)) {
+            n.jumpCool -= SIM_SCALE;
+            if (n.jumpCool <= 0) {
+                n.aX += rand(-n.spd * 0.4, n.spd * 0.4);
+                n.aY += rand(-n.spd * 0.4, n.spd * 0.4);
+                n.jumpCool = n.jumpReset + rand(-10, 10);
+            }
+        }
+
+        n.lastAttack -= SIM_SCALE;
+        if (walls.length > 0) collideNpcWithWalls(n, walls);
+    }
+
+    // Soft NPC-vs-NPC separation
+    const alive = Array.from(npcMap.values());
+    for (let i = 0; i < alive.length; i += 1) {
+        const a = alive[i];
+        for (let j = i + 1; j < alive.length; j += 1) {
+            const b = alive[j];
+            const minD = a.size + b.size;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            if (Math.abs(dx) < minD && Math.abs(dy) < minD) {
+                const d = Math.hypot(dx, dy);
+                if (d < minD && d > 0.001) {
+                    b.x += dx / 15;
+                    b.y += dy / 15;
+                    a.x -= dx / 15;
+                    a.y -= dy / 15;
+                }
+            }
+        }
+    }
+}
+
+// 50 Hz simulation, 20 Hz spatial-filtered NPC sync per player
+server.set_tick_rate(50, () => {
+    serverTick += 1;
+    if (players.size === 0) return;
+
+    maintainOverworldSpawns();
+
+    // Group players by scene
+    const playersByScene = new Map();
+    for (const p of players.values()) {
+        const s = (p.scene === 'shop' || p.scene === 'enchant' || p.scene === 'swordShop' || p.scene === 'spellbook')
+            ? 'adventure'
+            : p.scene;
+        if (!playersByScene.has(s)) playersByScene.set(s, []);
+        playersByScene.get(s).push(p);
+    }
+
+    // Step overworld & any active dungeons
+    stepSceneNpcs('adventure', overworldNpcs, playersByScene.get('adventure') || []);
+    for (const [dName, d] of Object.entries(dungeons)) {
+        if (d.active) {
+            stepSceneNpcs(dName, d.npcs, playersByScene.get(dName) || []);
+        }
+    }
+
+    // 20 Hz state sync (every 2-3 ticks)
+    if (serverTick % 2 === 0) {
+        for (const [cid, p] of players.entries()) {
+            const client = server.get_client(cid);
+            if (!client) continue;
+            const activeScene = dungeons[p.scene] ? p.scene : 'adventure';
+            client.send_packet({
+                type: 'npcs_state',
+                scene: activeScene,
+                npcs: getNearbySerializedNpcs(activeScene, p.x, p.y)
+            });
+        }
+    }
+});
 
 // =========================================================
-// CONNECTION LIFECYCLE
+// CLIENT LIFECYCLE & ZERO-LAG PACKET HANDLERS
 // =========================================================
 
 server.on_connect((client) => {
-    client.state.accountUsername = null;
-    client.state.savedProfile = null;
+    const initialPlayer = {
+        id: client.id,
+        name: client.name,
+        color: client.color,
+        scene: 'adventure',
+        x: 200,
+        y: 0,
+        r: 0,
+        hp: 100,
+        maxHp: 100,
+        lvl: 1,
+        upgrades: 1,
+        armor: 'none',
+        weapon: 'Iron Sword',
+        attacking: true
+    };
+    players.set(client.id, initialPlayer);
+    maintainOverworldSpawns();
+
     client.send_packet({
-        type: 'lobbies_list',
-        lobbies: getLobbiesSummary()
+        type: 'world_snapshot',
+        selfId: client.id,
+        selfName: client.name,
+        players: getAllPlayersList(),
+        npcs: getNearbySerializedNpcs('adventure', initialPlayer.x, initialPlayer.y)
+    });
+
+    client.broadcast({
+        type: 'player_joined',
+        player: initialPlayer
     });
 });
 
 server.on_disconnect((client) => {
-    removeClientFromLobby(client, false);
-});
-
-// =========================================================
-// 25 HZ AUTHORITATIVE WORLD SIMULATION & PER-ZONE BROADCAST
-// =========================================================
-
-server.set_tick_rate(25, (dt) => {
-    autosaveAccumulator += dt;
-    const shouldAutosave = autosaveAccumulator >= AUTOSAVE_INTERVAL_SEC;
-    if (shouldAutosave) autosaveAccumulator = 0;
-
-    for (const lobby of lobbies.values()) {
-        if (lobby.status !== 'in_game' || !lobby.world) continue;
-
-        const world = lobby.world;
-        world.step(dt);
-
-        // Broadcast compact per-zone state ONLY to clients in each active zone
-        const activeZones = world.getActiveZoneIds();
-        for (let z = 0; z < activeZones.length; z += 1) {
-            const zoneId = activeZones[z];
-            const snapshot = world.getZoneSnapshot(zoneId);
-            if (!snapshot) continue;
-
-            const packet = Object.assign({ type: 'world_state' }, snapshot);
-            const playerIds = world.getZonePlayerIds(zoneId);
-            for (let i = 0; i < playerIds.length; i += 1) {
-                server.send_packet(playerIds[i], packet);
-            }
-        }
-
-        if (shouldAutosave) {
-            for (let i = 0; i < lobby.members.length; i += 1) {
-                const c = server.get_client(lobby.members[i].id);
-                if (c && c.state.accountUsername) {
-                    persistClientAccount(c);
-                }
-            }
-        }
-    }
-});
-
-// =========================================================
-// UNIFIED PACKET ROUTER
-// =========================================================
-
-function applyClientName(client, cleanName, announce = true) {
-    if (!cleanName || cleanName === client.name) return;
-    const oldName = client.name;
-    client.name = cleanName;
-
-    const lobby = getClientLobby(client.id);
-    if (lobby && lobby.world) {
-        lobby.world.updatePlayerIdentity(client.id, client.name, client.color);
-    }
-
-    if (announce) {
-        server.broadcast({
-            type: 'system',
-            text: `${oldName} is now known as ${client.name}`,
-            timestamp: Date.now()
-        });
-    }
-
+    players.delete(client.id);
+    cleanupEmptyDungeons();
     server.broadcast({
-        type: 'clients_list',
-        clients: server.get_clients_summary(),
-        serverTime: Date.now()
+        type: 'player_left',
+        id: client.id
     });
-
-    if (lobby) {
-        server.broadcast_to_room(`lobby_${lobby.id}`, {
-            type: 'lobby_updated',
-            lobby: serializeLobby(lobby)
-        });
-        broadcastLobbiesList();
-    }
-}
+});
 
 server.on_recieve((json, client, reply) => {
-    const type = json.type;
+    // 1. Zero-lag player state relay
+    if (json.type === 'player_state') {
+        const p = players.get(client.id);
+        if (!p) return;
 
-    // ---------------------------------------------------------
-    // 1. ACCOUNT & PROFILE PACKETS
-    // ---------------------------------------------------------
-    if (type === 'auth_register' || type === 'register_account' || type === 'account_register') {
-        const initialSave = sanitizeProfile(json.saveData || client.state.savedProfile || null);
-        const result = registerAccount(json.username, json.password, initialSave);
-        if (!result.ok) {
-            reply({
-                type: 'auth_result',
-                ok: false,
-                mode: 'register',
-                message: result.message
-            });
-            return;
+        if (typeof json.scene === 'string') p.scene = json.scene;
+        if (typeof json.x === 'number' && Number.isFinite(json.x)) p.x = json.x;
+        if (typeof json.y === 'number' && Number.isFinite(json.y)) p.y = json.y;
+        if (typeof json.r === 'number' && Number.isFinite(json.r)) p.r = json.r;
+        if (typeof json.hp === 'number' && Number.isFinite(json.hp)) p.hp = json.hp;
+        if (typeof json.maxHp === 'number' && Number.isFinite(json.maxHp)) p.maxHp = json.maxHp;
+        if (typeof json.lvl === 'number' && Number.isFinite(json.lvl)) p.lvl = json.lvl;
+        if (typeof json.upgrades === 'number' && Number.isFinite(json.upgrades)) p.upgrades = json.upgrades;
+        if (typeof json.armor === 'string') p.armor = json.armor;
+        if (typeof json.weapon === 'string') p.weapon = json.weapon;
+        if (typeof json.attacking === 'boolean') p.attacking = json.attacking;
+        p.name = client.name;
+
+        client.broadcast({
+            type: 'player_state',
+            player: p
+        });
+        return;
+    }
+
+    // 2. Shared dungeon entry / exit
+    if (json.type === 'enter_dungeon') {
+        const p = players.get(client.id);
+        const dName = json.dungeon;
+        if (!p || !dungeons[dName]) return;
+
+        if (!dungeons[dName].active || dungeons[dName].npcs.size === 0) {
+            populateDungeon(dName);
         }
+        p.scene = dName;
+        p.x = 0;
+        p.y = 0;
 
-        client.state.accountUsername = result.username;
-        client.state.savedProfile = sanitizeProfile(result.saveData);
-        applyClientName(client, result.username, false);
-
-        reply({
-            type: 'auth_result',
-            ok: true,
-            mode: 'register',
-            username: result.username,
-            saveData: client.state.savedProfile
-        });
-        return;
-    }
-
-    if (type === 'auth_login' || type === 'login_account' || type === 'account_login') {
-        const result = loginAccount(json.username, json.password);
-        if (!result.ok) {
-            reply({
-                type: 'auth_result',
-                ok: false,
-                mode: 'login',
-                message: result.message
-            });
-            return;
-        }
-
-        client.state.accountUsername = result.username;
-        client.state.savedProfile = sanitizeProfile(result.saveData);
-        applyClientName(client, result.username, false);
-
-        reply({
-            type: 'auth_result',
-            ok: true,
-            mode: 'login',
-            username: result.username,
-            saveData: client.state.savedProfile
-        });
-        return;
-    }
-
-    if (type === 'auth_logout' || type === 'logout_account' || type === 'account_logout') {
-        persistClientAccount(client);
-        client.state.accountUsername = null;
-        reply({
-            type: 'auth_result',
-            ok: true,
-            mode: 'logout'
-        });
-        return;
-    }
-
-    if (type === 'save_profile') {
-        const lobby = getClientLobby(client.id);
-        let profileToSave = null;
-        if (lobby && lobby.world && lobby.world.getPlayer(client.id)) {
-            // Always use authoritative server profile when in game
-            profileToSave = lobby.world.exportPlayerProfile(client.id);
-        } else if (json.saveData && typeof json.saveData === 'object') {
-            profileToSave = sanitizeProfile(json.saveData);
-        } else if (client.state.savedProfile) {
-            profileToSave = sanitizeProfile(client.state.savedProfile);
-        } else {
-            profileToSave = createDefaultProfile();
-        }
-
-        const savedToAccount = persistClientAccount(client, profileToSave);
-        reply({
-            type: 'save_profile_result',
-            ok: true,
-            savedToAccount,
-            username: client.state.accountUsername || null,
-            profile: client.state.savedProfile
-        });
-        return;
-    }
-
-    if (type === 'load_profile') {
-        // Allow guests to hydrate their saved localStorage profile before/when entering a game
-        if (!client.state.accountUsername && json.saveData && typeof json.saveData === 'object') {
-            client.state.savedProfile = sanitizeProfile(json.saveData);
-        }
-        const lobby = getClientLobby(client.id);
-        if (lobby && lobby.world) {
-            const p = lobby.world.getPlayer(client.id);
-            if (p) {
-                reply({
-                    type: 'profile_update',
-                    profile: lobby.world.exportPlayerProfile(client.id),
-                    stats: Object.assign({}, p.stats),
-                    hp: Math.round(p.hp),
-                    mana: Math.round(p.mana),
-                    stamina: Math.round(p.stamina)
-                });
-                return;
-            }
-        }
-        reply({
-            type: 'profile_loaded',
-            ok: true,
-            username: client.state.accountUsername || null,
-            profile: client.state.savedProfile ? sanitizeProfile(client.state.savedProfile) : createDefaultProfile()
-        });
-        return;
-    }
-
-    // ---------------------------------------------------------
-    // 2. LOBBY PACKETS (SUPPORTS DROP-IN JOIN FOR IN-GAME LOBBIES)
-    // ---------------------------------------------------------
-    if (type === 'get_lobbies') {
-        reply({
-            type: 'lobbies_list',
-            lobbies: getLobbiesSummary()
-        });
-        return;
-    }
-
-    if (type === 'create_lobby') {
-        removeClientFromLobby(client, false);
-
-        const id = generateLobbyCode();
-        const customName = typeof json.name === 'string' ? json.name.trim().slice(0, 26) : '';
-        const maxPlayers = Math.max(2, Math.min(12, Math.round(Number(json.maxPlayers) || 8)));
-
-        const lobby = {
-            id,
-            name: customName || `${client.name}'s Lobby`,
-            hostId: client.id,
-            maxPlayers,
-            status: 'waiting',
-            members: [{ id: client.id, ready: false }],
-            world: null
-        };
-
-        lobbies.set(id, lobby);
-        client.join_room(`lobby_${id}`);
-
-        const serialized = serializeLobby(lobby);
         client.send_packet({
-            type: 'lobby_joined',
-            lobby: serialized
+            type: 'dungeon_state',
+            dungeon: dName,
+            layout: dungeons[dName].layout,
+            npcs: getNearbySerializedNpcs(dName, 0, 0)
         });
-        broadcastLobbiesList();
+        client.broadcast({ type: 'player_state', player: p });
         return;
     }
 
-    if (type === 'join_lobby') {
-        const rawCode = typeof json.lobbyId === 'string' ? json.lobbyId.trim().toUpperCase() : '';
-        const lobby = lobbies.get(rawCode);
+    if (json.type === 'leave_dungeon') {
+        const p = players.get(client.id);
+        if (!p) return;
+        p.scene = 'adventure';
+        if (typeof json.x === 'number' && Number.isFinite(json.x)) p.x = json.x;
+        if (typeof json.y === 'number' && Number.isFinite(json.y)) p.y = json.y;
+        cleanupEmptyDungeons();
 
-        if (!lobby) {
-            client.send_packet({
-                type: 'lobby_error',
-                message: `Lobby "${rawCode || '?'}" not found.`
-            });
-            return;
-        }
-        if (lobby.members.length >= lobby.maxPlayers && !lobby.members.some((m) => m.id === client.id)) {
-            client.send_packet({
-                type: 'lobby_error',
-                message: `Lobby "${lobby.id}" is full (${lobby.maxPlayers}/${lobby.maxPlayers}).`
-            });
-            return;
-        }
-
-        if (!lobby.members.some((m) => m.id === client.id)) {
-            removeClientFromLobby(client, false);
-            lobby.members.push({ id: client.id, ready: lobby.status === 'in_game' });
-            client.join_room(`lobby_${lobby.id}`);
-        }
-
-        const serialized = serializeLobby(lobby);
         client.send_packet({
-            type: 'lobby_joined',
-            lobby: serialized
+            type: 'npcs_state',
+            scene: 'adventure',
+            npcs: getNearbySerializedNpcs('adventure', p.x, p.y)
         });
-        server.broadcast_to_room(`lobby_${lobby.id}`, {
-            type: 'lobby_updated',
-            lobby: serialized
-        }, client.id);
-
-        // Allow drop-in joining directly into an active 'in_game' lobby!
-        if (lobby.status === 'in_game') {
-            if (!lobby.world) createLobbyWorld(lobby);
-            client.send_packet({
-                type: 'game_started',
-                lobby: serializeLobby(lobby),
-                worldSeed: lobby.world.worldSeed
-            });
-            spawnClientIntoWorld(lobby, client, json.saveData || null);
-            server.broadcast_to_room(`lobby_${lobby.id}`, {
-                type: 'toast',
-                text: `${client.name} joined the adventure!`,
-                tone: 'info'
-            }, client.id);
-        }
-
-        broadcastLobbiesList();
+        client.broadcast({ type: 'player_state', player: p });
         return;
     }
 
-    if (type === 'leave_lobby') {
-        removeClientFromLobby(client, true);
-        return;
-    }
+    // 3. Zero-lag enemy hit validation & immediate broadcast
+    if (json.type === 'hit_enemy') {
+        const sceneName = typeof json.scene === 'string' && dungeons[json.scene] ? json.scene : 'adventure';
+        const map = getNpcMapForScene(sceneName);
+        if (!map) return;
+        const n = map.get(json.id);
+        if (!n || n.hp <= 0 || n.team === 'ally') return;
 
-    if (type === 'toggle_ready') {
-        const lobby = getClientLobby(client.id);
-        if (!lobby || lobby.status !== 'waiting') return;
+        const dmg = Number(json.dmg);
+        if (!Number.isFinite(dmg) || dmg <= 0) return;
 
-        const member = lobby.members.find((m) => m.id === client.id);
-        if (!member) return;
-        member.ready = !member.ready;
+        const kbX = Number.isFinite(Number(json.kbX)) ? Math.max(-60, Math.min(60, Number(json.kbX))) : 0;
+        const kbY = Number.isFinite(Number(json.kbY)) ? Math.max(-60, Math.min(60, Number(json.kbY))) : 0;
 
-        server.broadcast_to_room(`lobby_${lobby.id}`, {
-            type: 'lobby_updated',
-            lobby: serializeLobby(lobby)
-        });
-        return;
-    }
+        n.hp -= dmg;
+        if (kbX !== 0 || kbY !== 0) {
+            n.aX = kbX;
+            n.aY = kbY;
+        }
+        n.damagedBy.add(client.id);
 
-    if (type === 'start_game') {
-        const lobby = getClientLobby(client.id);
-        if (!lobby) return;
-        if (lobby.hostId !== client.id) {
-            client.send_packet({
-                type: 'lobby_error',
-                message: 'Only the host can start the game.'
-            });
-            return;
-        }
-
-        lobby.status = 'in_game';
-        const world = createLobbyWorld(lobby);
-        const serialized = serializeLobby(lobby);
-
-        server.broadcast_to_room(`lobby_${lobby.id}`, {
-            type: 'game_started',
-            lobby: serialized,
-            worldSeed: world.worldSeed
-        });
-
-        // Spawn every lobby member into the shared world
-        for (let i = 0; i < lobby.members.length; i += 1) {
-            const memberClient = server.get_client(lobby.members[i].id);
-            if (memberClient) {
-                spawnClientIntoWorld(lobby, memberClient);
-            }
-        }
-
-        broadcastLobbiesList();
-        return;
-    }
-
-    if (type === 'return_to_lobby') {
-        const lobby = getClientLobby(client.id);
-        if (!lobby) return;
-
-        // Save all players before tearing down world
-        if (lobby.world) {
-            for (let i = 0; i < lobby.members.length; i += 1) {
-                const c = server.get_client(lobby.members[i].id);
-                if (c) persistClientAccount(c);
-            }
-            lobby.world = null;
-        }
-
-        lobby.status = 'waiting';
-        for (const m of lobby.members) {
-            m.ready = false;
-        }
-
-        server.broadcast_to_room(`lobby_${lobby.id}`, {
-            type: 'lobby_updated',
-            lobby: serializeLobby(lobby)
-        });
-        broadcastLobbiesList();
-        return;
-    }
-
-    // ---------------------------------------------------------
-    // 3. IN-GAME WORLD, COMBAT, GATHERING, ECONOMY & TRADING PACKETS
-    // ---------------------------------------------------------
-    const activeLobby = getClientLobby(client.id);
-    const world = (activeLobby && activeLobby.status === 'in_game') ? activeLobby.world : null;
-
-    if (world) {
-        // Movement & Tool Mode
-        if (type === 'player_move' || type === 'player_input') {
-            world.handlePlayerMove(client.id, json);
-            return;
-        }
-        if (type === 'set_tool_mode' || type === 'select_slot') {
-            world.handleSetToolMode(client.id, { mode: json.mode || json.slot });
-            return;
-        }
-
-        // Zero-Lag Combat, Gathering, Pots, Spells & Consumables
-        if (type === 'melee_hit') {
-            world.handleMeleeHit(client.id, json);
-            return;
-        }
-        if (type === 'gather_hit') {
-            world.handleGatherHit(client.id, json);
-            return;
-        }
-        if (type === 'pot_hit') {
-            world.handlePotHit(client.id, json);
-            return;
-        }
-        if (type === 'player_dash' || type === 'dash') {
-            world.handleDash(client.id, json);
-            return;
-        }
-        if (type === 'cast_spell') {
-            world.handleCastSpell(client.id, json);
-            return;
-        }
-        if (type === 'use_consumable') {
-            world.handleUseConsumable(client.id, json);
-            return;
-        }
-
-        // Dungeons & Respawn
-        if (type === 'enter_dungeon') {
-            world.handleEnterDungeon(client.id, json);
-            return;
-        }
-        if (type === 'exit_dungeon') {
-            world.handleExitDungeon(client.id);
-            return;
-        }
-        if (type === 'recall_town') {
-            world.handleRecallTown(client.id);
-            return;
-        }
-        if (type === 'reset_dungeon') {
-            world.handleResetDungeon(client.id, json);
-            return;
-        }
-        if (type === 'respawn') {
-            world.handleRespawn(client.id);
-            return;
-        }
-
-        // Economy, Crafting, Equipment, Enchanting, Runes, Skills & Quests
-        if (type === 'buy_item') {
-            world.handleBuyItem(client.id, json);
-            return;
-        }
-        if (type === 'sell_item') {
-            world.handleSellItem(client.id, json);
-            return;
-        }
-        if (type === 'sell_all_loot' || type === 'sell_all_drops') {
-            world.handleSellAllLoot(client.id, json);
-            return;
-        }
-        if (type === 'craft_item') {
-            world.handleCraftItem(client.id, json);
-            return;
-        }
-        if (type === 'equip_item') {
-            const mapped = Object.assign({}, json);
-            if (!mapped.slotType && mapped.itemType) {
-                if (mapped.itemType === 'enchantment' || mapped.itemType === 'weapon_enchant') {
-                    mapped.slotType = 'weaponEnchant';
-                } else if (mapped.itemType === 'armor_enchantment' || mapped.itemType === 'armor_enchant') {
-                    mapped.slotType = 'armorEnchant';
-                } else {
-                    mapped.slotType = mapped.itemType;
+        if (Array.isArray(json.effects)) {
+            for (let i = 0; i < json.effects.length && n.effects.length < 8; i += 1) {
+                const eff = json.effects[i];
+                if (Array.isArray(eff) && eff.length >= 3) {
+                    n.effects.push({
+                        kind: String(eff[0]),
+                        ticks: Math.min(1000, Math.max(1, Number(eff[1]) || 20)),
+                        dps: Math.min(100000, Math.max(0, Number(eff[2]) || 0))
+                    });
+                    n.lastEffectAttacker = client.id;
                 }
             }
-            world.handleEquipItem(client.id, mapped);
-            return;
-        }
-        if (type === 'equip_rune') {
-            world.handleEquipItem(client.id, {
-                slotType: json.target === 'armor' ? 'armorRune' : 'weaponRune',
-                itemId: json.runeId,
-                slot: json.slotIndex
-            });
-            return;
-        }
-        if (type === 'equip_spell') {
-            world.handleEquipItem(client.id, {
-                slotType: 'spell',
-                itemId: json.spellId,
-                slot: json.slotIndex
-            });
-            return;
-        }
-        if (type === 'buy_skill' || type === 'upgrade_skill') {
-            world.handleBuySkill(client.id, json);
-            return;
-        }
-        if (type === 'accept_quest') {
-            world.handleAcceptQuest(client.id, json);
-            return;
-        }
-        if (type === 'claim_quest') {
-            world.handleClaimQuest(client.id, json);
-            return;
         }
 
-        // Atomic Player-to-Player Trading
-        if (type === 'trade_request') {
-            world.requestTrade(client.id, json.targetId);
-            return;
+        if (n.hp <= 0) {
+            handleNpcDeath(n, client.id);
+        } else {
+            broadcastToScene(sceneName, {
+                type: 'enemy_hit',
+                id: n.id,
+                scene: sceneName,
+                hp: Math.round(n.hp * 10) / 10,
+                maxHp: n.maxHp,
+                x: Math.round(n.x * 10) / 10,
+                y: Math.round(n.y * 10) / 10,
+                kbX,
+                kbY,
+                attackerId: client.id
+            });
         }
-        if (type === 'trade_respond' || type === 'trade_response') {
-            world.respondTrade(client.id, json.tradeId, json.accept);
-            return;
-        }
-        if (type === 'trade_update') {
-            world.updateTrade(client.id, json.tradeId, json.offer || json);
-            return;
-        }
-        if (type === 'trade_lock') {
-            world.lockTrade(client.id, json.tradeId, json.locked !== false);
-            return;
-        }
-        if (type === 'trade_cancel') {
-            world.cancelTrade(client.id, json.tradeId, json.reason);
-            return;
-        }
+        return;
     }
 
-    // ---------------------------------------------------------
-    // 4. GENERAL MESSAGING, NAME & SANDBOX PACKETS
-    // ---------------------------------------------------------
-    if (type === 'chat') {
+    // 4. Zero-lag projectile relay (supports single spells & Mana Burst)
+    if (json.type === 'spawn_projectile') {
+        const sceneName = typeof json.scene === 'string' ? json.scene : 'adventure';
+        broadcastToScene(sceneName, {
+            type: 'spawn_projectile',
+            ownerId: client.id,
+            scene: sceneName,
+            x: Number(json.x) || 0,
+            y: Number(json.y) || 0,
+            r: Number(json.r) || 0,
+            projType: String(json.projType || 'boltOrb 1'),
+            burst: Boolean(json.burst)
+        }, client.id);
+        return;
+    }
+
+    // 5. Ring of Slimes synced allied summons
+    if (json.type === 'summon_ally') {
+        const sceneName = typeof json.scene === 'string' && dungeons[json.scene] ? json.scene : 'adventure';
+        const map = getNpcMapForScene(sceneName);
+        if (!map || !Array.isArray(json.summons)) return;
+
+        let allyCount = 0;
+        for (const n of map.values()) {
+            if (n.team === 'ally') allyCount += 1;
+        }
+
+        for (let i = 0; i < json.summons.length && allyCount < 24; i += 1) {
+            const s = json.summons[i];
+            if (!s || !SLIME_TYPES.has(s.type)) continue;
+            createNpc(sceneName, Number(s.x) || 0, Number(s.y) || 0, s.type, 'ally', { ownerId: client.id });
+            allyCount += 1;
+        }
+
+        const p = players.get(client.id);
+        const px = p ? p.x : 0;
+        const py = p ? p.y : 0;
+        broadcastToScene(sceneName, {
+            type: 'npcs_state',
+            scene: sceneName,
+            npcs: getNearbySerializedNpcs(sceneName, px, py)
+        });
+        return;
+    }
+
+    // 6. Display name update (no lobby — optional quick rename)
+    if (json.type === 'set_name') {
+        const cleanName = typeof json.name === 'string' ? json.name.trim().slice(0, 20) : '';
+        if (!cleanName) return;
+        client.name = cleanName;
+        const p = players.get(client.id);
+        if (p) {
+            p.name = cleanName;
+            server.broadcast({ type: 'player_state', player: p });
+        }
+        return;
+    }
+
+    if (json.type === 'chat') {
         const text = typeof json.text === 'string' ? json.text.trim().slice(0, 500) : '';
         if (!text) return;
-
-        const msgPacket = {
+        server.broadcast({
             type: 'chat',
             id: `msg_${nextMessageId++}`,
             senderId: client.id,
@@ -765,41 +903,11 @@ server.on_recieve((json, client, reply) => {
             senderColor: client.color,
             text,
             timestamp: Date.now()
-        };
-
-        if (activeLobby) {
-            server.broadcast_to_room(`lobby_${activeLobby.id}`, msgPacket);
-        } else {
-            server.broadcast(msgPacket);
-        }
-        return;
-    }
-
-    if (type === 'set_name') {
-        const rawName = typeof json.name === 'string' ? json.name.trim() : '';
-        const cleanName = rawName.slice(0, 20);
-        if (!cleanName || cleanName === client.name) return;
-        applyClientName(client, cleanName, true);
-        return;
-    }
-
-    if (type === 'key') {
-        const key = String(json.key ?? json.value ?? '').slice(0, 24);
-        client.state.lastKey = key;
-        console.log(`[Key] ${client.name} (${client.id}) pressed: ${key}`);
-
-        server.broadcast({
-            type: 'key_event',
-            senderId: client.id,
-            senderName: client.name,
-            senderColor: client.color,
-            key,
-            timestamp: Date.now()
         });
         return;
     }
 
-    if (type === 'ping_test') {
+    if (json.type === 'ping_test') {
         client.send_packet({
             type: 'ping_test_reply',
             original: json,
@@ -808,21 +916,11 @@ server.on_recieve((json, client, reply) => {
         return;
     }
 
-    if (json.broadcast === true) {
-        server.broadcast({
-            type: 'custom_broadcast',
-            senderId: client.id,
-            senderName: client.name,
-            payload: json,
-            timestamp: Date.now()
-        });
-    } else {
-        reply({
-            type: 'packet_ack',
-            received: json,
-            serverTime: Date.now()
-        });
-    }
+    reply({
+        type: 'packet_ack',
+        received: json,
+        serverTime: Date.now()
+    });
 });
 
 if (require.main === module) {
