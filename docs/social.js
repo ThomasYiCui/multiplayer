@@ -84,8 +84,8 @@ function _getLocalPlayerDisplayName() {
 
 function _safePlayBuySound() {
     try {
-        if (typeof buy !== "undefined" && buy && typeof buy.play === "function") {
-            buy.play();
+        if (typeof GameSFX !== "undefined" && GameSFX && typeof GameSFX.playPurchase === "function") {
+            GameSFX.playPurchase();
         }
     } catch (e) {}
 }

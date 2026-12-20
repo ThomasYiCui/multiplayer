@@ -1,11 +1,12 @@
 // =========================================================
-// WORLD MODULE — BIOMES, VILLAGE WALLS, TREES/ROCKS/ORES,
-// BOUNCY ITEM DROPS, PARTICLES & INVENTORY UI
+// WORLD MODULE — BIOMES, EXPANDED VILLAGE HUB, TWO-PASS
+// SILHOUETTE TREES/ROCKS/ORES, UNIFIED Y-SORTED DEPTH,
+// BOUNCY ITEM DROPS & PARTICLES
 // =========================================================
 
 var cam = {
-    x: player.x - canvas.width / 2,
-    y: player.y - canvas.height / 2,
+    x: (typeof player !== "undefined" && player ? player.x : 200) - (typeof canvas !== "undefined" && canvas ? canvas.width / 2 : 640),
+    y: (typeof player !== "undefined" && player ? player.y : 0) - (typeof canvas !== "undefined" && canvas ? canvas.height / 2 : 360),
 };
 
 var worldNodes = [];
@@ -14,6 +15,11 @@ var droppedItems = [];
 var inventoryOpen = false;
 var wrongToolNoticeAt = 0;
 
+// Internal per-frame guard so drawWorldForeground() doesn't double-render
+// when drawAdventureWorldSorted() / drawWorldWithDepth() already ran this frame.
+var _lastUnifiedWorldSortFrame = -1;
+var _nodeScratchCache = null;
+
 // ---------------------------------------------------------
 // 1. SIMPLE 1.0-STYLE WORLD NODE PALETTES
 //    (Items, Tools, Armor & Recipes live in items.js)
@@ -21,11 +27,11 @@ var wrongToolNoticeAt = 0;
 
 // Simple flat colors matching Adventure Game 1.0's clean geometric look
 var NODE_PALETTES = {
-    "Oak Tree":       { category: "tree", trunk: [105, 62, 26], leaves: [44, 136, 40],  leavesBack: [30, 102, 30],  chip: [115, 70, 32], leafChip: [44, 136, 40] },
-    "Desert Tree":    { category: "tree", trunk: [128, 88, 46], leaves: [86, 142, 60],  leavesBack: [62, 108, 46],  chip: [128, 88, 46], leafChip: [86, 142, 60] },
+    "Oak Tree":       { category: "tree", trunk: [105, 62, 26], leaves: [44, 136, 40],  leavesBack: [30, 102, 30],   chip: [115, 70, 32], leafChip: [44, 136, 40] },
+    "Desert Tree":    { category: "tree", trunk: [128, 88, 46], leaves: [86, 142, 60],  leavesBack: [62, 108, 46],   chip: [128, 88, 46], leafChip: [86, 142, 60] },
     "Pine Tree":      { category: "tree", trunk: [90, 56, 32],  leaves: [44, 118, 108], leavesBack: [205, 224, 232], chip: [90, 56, 32],  leafChip: [205, 224, 232] },
-    "Elf Tree":       { category: "tree", trunk: [72, 48, 34],  leaves: [24, 152, 92],  leavesBack: [14, 106, 66],  chip: [72, 48, 34],  leafChip: [24, 152, 92] },
-    "Charred Tree":   { category: "tree", trunk: [50, 40, 38],  leaves: [195, 68, 20],  leavesBack: [122, 36, 16],  chip: [50, 40, 38],  leafChip: [215, 86, 24] },
+    "Elf Tree":       { category: "tree", trunk: [72, 48, 34],  leaves: [24, 152, 92],  leavesBack: [14, 106, 66],   chip: [72, 48, 34],  leafChip: [24, 152, 92] },
+    "Charred Tree":   { category: "tree", trunk: [50, 40, 38],  leaves: [195, 68, 20],  leavesBack: [122, 36, 16],   chip: [50, 40, 38],  leafChip: [215, 86, 24] },
     "Stone Rock":     { category: "rock", rock: [130, 130, 136], rockDark: [104, 104, 110], ore: null,             chip: [125, 125, 130] },
     "Sandstone Rock": { category: "rock", rock: [182, 144, 86],  rockDark: [152, 116, 64],  ore: null,             chip: [178, 140, 84] },
     "Frost Rock":     { category: "rock", rock: [156, 182, 202], rockDark: [126, 154, 176], ore: null,             chip: [152, 178, 198] },
@@ -37,6 +43,14 @@ var NODE_PALETTES = {
     "Mythril Ore":    { category: "ore",  rock: [96, 124, 114],  rockDark: [72, 98, 88],    ore: [48, 214, 152],   chip: [48, 214, 152] },
     "Magma Ore":      { category: "ore",  rock: [66, 48, 54],    rockDark: [46, 32, 38],    ore: [244, 82, 24],    chip: [244, 82, 24] }
 };
+
+// Exported Elf Forest woodland generation specs (~145 lush Elf Trees + Rocks + Mythril)
+var ELF_FOREST_TREE_SPECS = [
+    { count: 100, minX: -4200, maxX: 9500, minY: -23500, maxY: -9600, spec: { kind: "Elf Tree", category: "tree", size: 30, hp: 130, dropItem: "Wood", dropQty: 5 } },
+    { count: 45,  minX: -3600, maxX: 4800, minY: -19200, maxY: -9600, spec: { kind: "Elf Tree", category: "tree", size: 32, hp: 135, dropItem: "Wood", dropQty: 5 } },
+    { count: 24,  minX: -4000, maxX: 9000, minY: -23200, maxY: -9600, spec: { kind: "Stone Rock", category: "rock", size: 30, hp: 150, dropItem: "Stone", dropQty: 4 } },
+    { count: 38,  minX: -4000, maxX: 9000, minY: -23200, maxY: -9600, spec: { kind: "Mythril Ore", category: "ore", size: 30, hp: 260, dropItem: "Mythril Ore", dropQty: 3 } }
+];
 
 // ---------------------------------------------------------
 // 2. BIOME GROUND & SWAYING TRANSPARENT GRASS
@@ -112,51 +126,103 @@ function setting() {
     rect(-4650 - cam.x, 8850 - cam.y, 15300, 150);
 
     // Gentle unified wind sway for grass + transparency when stepped on
-    strokeWeight(5);
-    var wind = Math.sin(Date.now() * 0.002) * 2.4;
-    for (var i = 0; i < grass.length; i += 1) {
-        var gx = grass[i][0];
-        var gy = grass[i][1];
-        var ga = (dist(player.x, player.y, gx, gy) < 42) ? 0.36 : 1;
-        fill(0, 110, 0, ga);
-        stroke(0, 110, 0, ga);
-        line(gx - cam.x + 2.5, gy - cam.y + 15, gx - cam.x + 2.5 + wind, gy - cam.y);
-        line(gx - cam.x + 2.5, gy - cam.y + 15, gx - cam.x - 10 + wind * 0.8, gy - cam.y + 3);
-        line(gx - cam.x + 2.5, gy - cam.y + 15, gx - cam.x + 15 + wind * 0.8, gy - cam.y + 3);
-        if (grass[i][0] - cam.x < -25) {
-            grass[i][0] = cam.x + canvas.width + random(0, 20);
-        } else if (grass[i][0] - cam.x > canvas.width + 25) {
-            grass[i][0] = cam.x - random(0, 20);
-        }
-        if (grass[i][1] - cam.y < -25) {
-            grass[i][1] = cam.y + canvas.height + random(0, 20);
-        } else if (grass[i][1] - cam.y > canvas.height + 25) {
-            grass[i][1] = cam.y - random(0, 20);
+    if (typeof grass !== "undefined" && Array.isArray(grass)) {
+        strokeWeight(5);
+        var wind = Math.sin(Date.now() * 0.002) * 2.4;
+        for (var i = 0; i < grass.length; i += 1) {
+            var gx = grass[i][0];
+            var gy = grass[i][1];
+            var ga = (typeof player !== "undefined" && player && dist(player.x, player.y, gx, gy) < 42) ? 0.36 : 1;
+            fill(0, 110, 0, ga);
+            stroke(0, 110, 0, ga);
+            line(gx - cam.x + 2.5, gy - cam.y + 15, gx - cam.x + 2.5 + wind, gy - cam.y);
+            line(gx - cam.x + 2.5, gy - cam.y + 15, gx - cam.x - 10 + wind * 0.8, gy - cam.y + 3);
+            line(gx - cam.x + 2.5, gy - cam.y + 15, gx - cam.x + 15 + wind * 0.8, gy - cam.y + 3);
+            if (grass[i][0] - cam.x < -25) {
+                grass[i][0] = cam.x + canvas.width + random(0, 20);
+            } else if (grass[i][0] - cam.x > canvas.width + 25) {
+                grass[i][0] = cam.x - random(0, 20);
+            }
+            if (grass[i][1] - cam.y < -25) {
+                grass[i][1] = cam.y + canvas.height + random(0, 20);
+            } else if (grass[i][1] - cam.y > canvas.height + 25) {
+                grass[i][1] = cam.y - random(0, 20);
+            }
         }
     }
 }
 
 // ---------------------------------------------------------
-// 3. VILLAGE WALLS & BUILDINGS (SAME COLLISION & BEHIND-TRANSPARENCY)
+// 3. VILLAGE WALLS, BUILDINGS & NEW HUB LANDMARKS
+//    (UNIFIED COLLISION, Y-SORTING & BEHIND-TRANSPARENCY)
 // ---------------------------------------------------------
 
 // Exact original village wall dimensions with base collision + visual height + behind-transparency
 var VILLAGE_WALLS = [
-    { id: "top",        x: -230, y: -700, w: 1000, h: 130, frontY: -640, frontH: 100, colY: -640, colH: 70,   alpha: 1 },
-    { id: "leftTop",    x: -230, y: -650, w: 60,   h: 575, frontY: -150, frontH: 100, colY: -605, colH: 530,  alpha: 1 },
-    { id: "leftBottom", x: -230, y: 100,  w: 60,   h: 550, frontY: null, frontH: 0,   colY: 145,  colH: 505,  alpha: 1 },
-    { id: "right",      x: 770,  y: -700, w: 60,   h: 1360, frontY: null, frontH: 0,  colY: -655, colH: 1315, alpha: 1 },
-    { id: "bottom",     x: -230, y: 600,  w: 1059, h: 130, frontY: 660,  frontH: 100, colY: 650,  colH: 80,   alpha: 1 }
+    { id: "top",        x: -230, y: -700, w: 1000, h: 130, frontY: -640, frontH: 100, colY: -640, colH: 70,   sortY: -570, alpha: 1 },
+    { id: "leftTop",    x: -230, y: -650, w: 60,   h: 575, frontY: -150, frontH: 100, colY: -605, colH: 530,  sortY: -75,  alpha: 1 },
+    { id: "leftBottom", x: -230, y: 100,  w: 60,   h: 550, frontY: null, frontH: 0,   colY: 145,  colH: 505,  sortY: 650,  alpha: 1 },
+    { id: "right",      x: 770,  y: -700, w: 60,   h: 1360, frontY: null, frontH: 0,  colY: -655, colH: 1315, sortY: 660,  alpha: 1 },
+    { id: "bottom",     x: -230, y: 600,  w: 1059, h: 130, frontY: 660,  frontH: 100, colY: 650,  colH: 80,   sortY: 730,  alpha: 1 }
 ];
 
 var VILLAGE_BUILDINGS = [
-    { x: 50,  y: -125, alpha: 1 },
-    { x: 300, y: -125, alpha: 1 },
-    { x: 50,  y: -425, alpha: 1 },
-    { x: 300, y: -425, alpha: 1 }
+    { id: "zeminia",  x: 50,  y: -425, sortY: -250, alpha: 1 },
+    { id: "bliskana", x: 300, y: -425, sortY: -250, alpha: 1 },
+    { id: "bob",      x: 50,  y: -125, sortY: 50,   alpha: 1 },
+    { id: "todd",     x: 300, y: -125, sortY: 50,   alpha: 1 }
+];
+
+// New Starter Village Hub Landmarks (clean geometric Adventure Game 1.0 style)
+var VILLAGE_LANDMARKS = [
+    {
+        id: "merchant_stall",
+        name: "Merchant",
+        kind: "merchant",
+        x: -150, y: -365, w: 108, h: 120,
+        colX: -150, colY: -330, colW: 108, colH: 82,
+        sortY: -248,
+        interactX: -95, interactY: -220,
+        prompt: "Spacebar to sell goods to the Merchant",
+        alpha: 1
+    },
+    {
+        id: "storage_chest",
+        name: "Storage Chest",
+        kind: "chest",
+        x: 542, y: -308, w: 82, h: 60,
+        colX: 542, colY: -292, colW: 82, colH: 44,
+        sortY: -248,
+        interactX: 575, interactY: -220,
+        prompt: "Spacebar to open Storage Chest",
+        alpha: 1
+    },
+    {
+        id: "bounty_board",
+        name: "Bounty Board",
+        kind: "bounty_board",
+        x: -137, y: -6, w: 84, h: 58,
+        colX: -137, colY: 22, colW: 84, colH: 30,
+        sortY: 52,
+        interactX: -95, interactY: 80,
+        prompt: "Spacebar to check Bounty Board & Achievements",
+        alpha: 1
+    },
+    {
+        id: "skill_master_stall",
+        name: "Skill Master",
+        kind: "skill_master",
+        x: 546, y: -68, w: 110, h: 120,
+        colX: 546, colY: -32, colW: 110, colH: 82,
+        sortY: 50,
+        interactX: 575, interactY: 80,
+        prompt: "Spacebar to browse Skill Books with the Skill Master",
+        alpha: 1
+    }
 ];
 
 function collideCircleRect(rx, ry, rw, rh, t) {
+    if (!t) return;
     var closestX = constrain(t.x, rx, rx + rw);
     var closestY = constrain(t.y, ry, ry + rh);
     var dx = t.x - closestX;
@@ -193,14 +259,42 @@ function collideCircleRect(rx, ry, rw, rh, t) {
     }
 }
 
+function getWallSortY(w) {
+    return (typeof w.sortY === "number") ? w.sortY : (w.colY + w.colH);
+}
+
+function getBuildingSortY(b) {
+    return (typeof b.sortY === "number") ? b.sortY : (b.y + 175);
+}
+
 function isPlayerBehindWall(w) {
-    if (!player) return false;
+    if (typeof player === "undefined" || !player) return false;
     var splitY = w.colY + 25;
     return (
         player.x + player.size > w.x - 10 &&
         player.x - player.size < w.x + w.w + 10 &&
         player.y < splitY &&
-        player.y > w.y - 55
+        player.y > w.y - 45
+    );
+}
+
+function isPlayerBehindBuilding(b) {
+    if (typeof player === "undefined" || !player) return false;
+    return (
+        player.x + player.size > b.x - 8 &&
+        player.x - player.size < b.x + 208 &&
+        player.y < getBuildingSortY(b) &&
+        player.y > b.y - 45
+    );
+}
+
+function isPlayerBehindLandmark(lm) {
+    if (typeof player === "undefined" || !player) return false;
+    return (
+        player.x + player.size > lm.x - 8 &&
+        player.x - player.size < lm.x + lm.w + 8 &&
+        player.y < lm.sortY &&
+        player.y > lm.y - 38
     );
 }
 
@@ -256,32 +350,255 @@ function drawVillageBuildingShape(b, a) {
     ellipse(x + 50 - cam.x, y + 190 - cam.y, 20, 20, 0);
 }
 
+function drawVillageLandmarkShape(lm, a) {
+    var sx = lm.x - cam.x;
+    var sy = lm.y - cam.y;
+    if (sx > canvas.width + 80 || sx + lm.w < -80 || sy > canvas.height + 80 || sy + lm.h + 40 < -80) return;
+
+    if (lm.kind === "merchant") {
+        // Warm Teal Merchant Stall — sell unused gear & resources!
+        fill(0, 0, 0, 0.22 * a);
+        ellipse(sx + lm.w / 2, sy + lm.h + 4, lm.w * 0.52, 14, 0);
+
+        // Timber stall backing & counter (outer 3px black border)
+        fill(0, 0, 0, a);
+        rect(sx - 3, sy + 42 - 3, lm.w + 6, 80 + 6);
+        // Back wall interior
+        fill(82, 46, 18, a);
+        rect(sx, sy + 42, lm.w, 54);
+        // Wooden side posts
+        fill(108, 60, 22, a);
+        rect(sx, sy + 42, 12, 80);
+        rect(sx + lm.w - 12, sy + 42, 12, 80);
+        // Front counter plank
+        fill(0, 0, 0, a);
+        rect(sx - 3, sy + 92 - 3, lm.w + 6, 30 + 6);
+        fill(124, 72, 28, a);
+        rect(sx, sy + 92, lm.w, 30);
+        // Gold coin stack + crate wares on counter
+        fill(0, 0, 0, a);
+        rect(sx + 68, sy + 96, 20, 14);
+        fill(238, 194, 46, a);
+        rect(sx + 70, sy + 98, 16, 10);
+        fill(0, 0, 0, a);
+        ellipse(sx + 88, sy + 109, 7, 5, 0);
+        fill(250, 212, 68, a);
+        ellipse(sx + 88, sy + 109, 5, 3.2, 0);
+
+        // Stepped Warm Teal Awning Roof (exact 1.0 stepped roof silhouette!)
+        fill(0, 0, 0, a);
+        rect(sx - 6, sy + 6, lm.w + 12, 48);
+        rect(sx + 16, sy - 4, lm.w - 32, 48);
+        rect(sx + 34, sy - 12, lm.w - 68, 44);
+        // Striped warm teal awning panels
+        fill(28, 134, 128, a);
+        rect(sx - 3, sy + 9, 24, 42);
+        rect(sx + lm.w - 21, sy + 9, 24, 42);
+        fill(44, 164, 156, a);
+        rect(sx + 19, sy - 1, 20, 42);
+        rect(sx + lm.w - 39, sy - 1, 20, 42);
+        fill(62, 186, 176, a);
+        rect(sx + 37, sy - 9, lm.w - 74, 44);
+        // Crisp warm cream trim strip along awning hem
+        fill(238, 224, 182, a);
+        rect(sx - 3, sy + 45, lm.w + 6, 6);
+
+        // Friendly Merchant NPC behind counter
+        var mx = lm.interactX - cam.x;
+        var my = sy + 114;
+        fill(0, 0, 0, a);
+        ellipse(mx, my, 21, 21, 0);
+        fill(34, 156, 148, a);
+        ellipse(mx, my, 18, 18, 0);
+        fill(255, 212, 82, a);
+        rect(mx - 6, my - 3, 12, 6);
+    } else if (lm.kind === "chest") {
+        // Sturdy Iron-Banded Wooden Storage Chest
+        fill(0, 0, 0, 0.24 * a);
+        ellipse(sx + lm.w / 2, sy + lm.h + 4, lm.w * 0.56, 13, 0);
+
+        // Stone base pad
+        fill(0, 0, 0, a);
+        rect(sx - 6, sy + 10, lm.w + 12, lm.h - 4);
+        fill(102, 106, 112, a);
+        rect(sx - 3, sy + 13, lm.w + 6, lm.h - 10);
+
+        // Main chest body (3px black border)
+        fill(0, 0, 0, a);
+        rect(sx - 3, sy - 3, lm.w + 6, lm.h + 6);
+        // Lower oak box
+        fill(122, 66, 24, a);
+        rect(sx, sy + 24, lm.w, lm.h - 24);
+        // Upper domed oak lid
+        fill(152, 88, 36, a);
+        rect(sx, sy, lm.w, 23);
+        // Lid seam line
+        fill(0, 0, 0, a);
+        rect(sx, sy + 22, lm.w, 3);
+
+        // Vertical forged iron bands
+        fill(0, 0, 0, a);
+        rect(sx + 10, sy, 14, lm.h);
+        rect(sx + lm.w - 24, sy, 14, lm.h);
+        fill(84, 92, 104, a);
+        rect(sx + 12, sy + 2, 10, lm.h - 4);
+        rect(sx + lm.w - 22, sy + 2, 10, lm.h - 4);
+        // Subtle rivet dots
+        fill(142, 152, 166, a);
+        rect(sx + 15, sy + 7, 4, 4);
+        rect(sx + 15, sy + lm.h - 11, 4, 4);
+        rect(sx + lm.w - 19, sy + 7, 4, 4);
+        rect(sx + lm.w - 19, sy + lm.h - 11, 4, 4);
+
+        // Center brass lock clasp
+        var lx = sx + lm.w / 2;
+        fill(0, 0, 0, a);
+        rect(lx - 10, sy + 16, 20, 20);
+        fill(236, 190, 48, a);
+        rect(lx - 7, sy + 19, 14, 14);
+        fill(40, 30, 14, a);
+        rect(lx - 2, sy + 23, 4, 7);
+    } else if (lm.kind === "bounty_board") {
+        // Physical Wooden Bounty Noticeboard with Pinned Parchments
+        fill(0, 0, 0, 0.22 * a);
+        ellipse(sx + lm.w / 2, sy + lm.h + 2, lm.w * 0.54, 11, 0);
+
+        // Twin wooden legs planted in ground
+        fill(0, 0, 0, a);
+        rect(sx + 8, sy + 36, 14, 24);
+        rect(sx + lm.w - 22, sy + 36, 14, 24);
+        fill(96, 52, 18, a);
+        rect(sx + 11, sy + 38, 8, 19);
+        rect(sx + lm.w - 19, sy + 38, 8, 19);
+
+        // Main outer wooden board frame
+        fill(0, 0, 0, a);
+        rect(sx - 3, sy - 3, lm.w + 6, 46);
+        fill(116, 64, 24, a);
+        rect(sx, sy, lm.w, 40);
+        // Recessed cork/plank backing
+        fill(0, 0, 0, a);
+        rect(sx + 5, sy + 5, lm.w - 10, 30);
+        fill(152, 102, 52, a);
+        rect(sx + 7, sy + 7, lm.w - 14, 26);
+
+        // Small peaked wooden rain-cap roof on top of board
+        fill(0, 0, 0, a);
+        rect(sx - 7, sy - 9, lm.w + 14, 10);
+        fill(92, 48, 16, a);
+        rect(sx - 4, sy - 6, lm.w + 8, 5);
+
+        // 3 Crisp Pinned Parchment Bounty Sheets with Red Wax Pins!
+        var sheets = [
+            { x: sx + 11, y: sy + 10, w: 17, h: 19 },
+            { x: sx + 34, y: sy + 11, w: 18, h: 18 },
+            { x: sx + 57, y: sy + 9,  w: 16, h: 20 }
+        ];
+        for (var i = 0; i < sheets.length; i++) {
+            var sh = sheets[i];
+            fill(0, 0, 0, a);
+            rect(sh.x - 1, sh.y - 1, sh.w + 2, sh.h + 2);
+            fill(244, 232, 190, a);
+            rect(sh.x, sh.y, sh.w, sh.h);
+            // Tiny dark ink lines
+            fill(95, 72, 46, a);
+            rect(sh.x + 3, sh.y + 7, sh.w - 6, 2);
+            rect(sh.x + 3, sh.y + 11, sh.w - 8, 2);
+            // Red pin dot at top center
+            fill(216, 48, 42, a);
+            rect(sh.x + Math.floor(sh.w / 2) - 2, sh.y + 2, 4, 4);
+        }
+    } else if (lm.kind === "skill_master") {
+        // Royal Violet Skill Master Stall — rotating Skill Books!
+        fill(0, 0, 0, 0.22 * a);
+        ellipse(sx + lm.w / 2, sy + lm.h + 4, lm.w * 0.52, 14, 0);
+
+        // Timber stall backing & counter
+        fill(0, 0, 0, a);
+        rect(sx - 3, sy + 42 - 3, lm.w + 6, 80 + 6);
+        fill(64, 38, 78, a);
+        rect(sx, sy + 42, lm.w, 54);
+        fill(96, 54, 24, a);
+        rect(sx, sy + 42, 12, 80);
+        rect(sx + lm.w - 12, sy + 42, 12, 80);
+        // Front counter
+        fill(0, 0, 0, a);
+        rect(sx - 3, sy + 92 - 3, lm.w + 6, 30 + 6);
+        fill(112, 62, 26, a);
+        rect(sx, sy + 92, lm.w, 30);
+
+        // Open Glowing Skill Tome on counter
+        fill(0, 0, 0, a);
+        rect(sx + 66, sy + 95, 28, 18);
+        fill(92, 44, 152, a);
+        rect(sx + 68, sy + 97, 24, 14);
+        fill(248, 240, 206, a);
+        rect(sx + 70, sy + 99, 9, 10);
+        rect(sx + 81, sy + 99, 9, 10);
+
+        // Stepped Royal Violet Roof
+        fill(0, 0, 0, a);
+        rect(sx - 6, sy + 6, lm.w + 12, 48);
+        rect(sx + 16, sy - 4, lm.w - 32, 48);
+        rect(sx + 34, sy - 12, lm.w - 68, 44);
+        fill(84, 42, 142, a);
+        rect(sx - 3, sy + 9, 24, 42);
+        rect(sx + lm.w - 21, sy + 9, 24, 42);
+        fill(106, 56, 174, a);
+        rect(sx + 19, sy - 1, 20, 42);
+        rect(sx + lm.w - 39, sy - 1, 20, 42);
+        fill(128, 72, 204, a);
+        rect(sx + 37, sy - 9, lm.w - 74, 44);
+        // Royal gold trim strip
+        fill(236, 194, 58, a);
+        rect(sx - 3, sy + 45, lm.w + 6, 6);
+
+        // Royal Violet Skill Master NPC circle
+        var smx = lm.interactX - cam.x;
+        var smy = sy + 114;
+        fill(0, 0, 0, a);
+        ellipse(smx, smy, 21, 21, 0);
+        fill(126, 68, 212, a);
+        ellipse(smx, smy, 18, 18, 0);
+        fill(244, 208, 78, a);
+        ellipse(smx, smy - 2, 5, 5, 0);
+    }
+}
+
 function updateAndCollideVillage() {
+    var npcList = (typeof npcs !== "undefined" && Array.isArray(npcs)) ? npcs : [];
+    var hasPlayer = typeof player !== "undefined" && player;
+
     for (var i = 0; i < VILLAGE_WALLS.length; i++) {
         var w = VILLAGE_WALLS[i];
         var behind = isPlayerBehindWall(w);
         w.alpha = lerp(w.alpha, behind ? 0.36 : 1, 0.14);
-        collideCircleRect(w.x, w.colY, w.w, w.colH, player);
-        for (var j = 0; j < npcs.length; j++) {
-            collideCircleRect(w.x, w.colY, w.w, w.colH, npcs[j]);
+        if (hasPlayer) collideCircleRect(w.x, w.colY, w.w, w.colH, player);
+        for (var j = 0; j < npcList.length; j++) {
+            collideCircleRect(w.x, w.colY, w.w, w.colH, npcList[j]);
         }
     }
     for (var i = 0; i < VILLAGE_BUILDINGS.length; i++) {
         var b = VILLAGE_BUILDINGS[i];
-        var behindB = player &&
-            player.x + player.size > b.x - 8 &&
-            player.x - player.size < b.x + 208 &&
-            player.y < b.y + 80 &&
-            player.y > b.y - 50;
+        var behindB = isPlayerBehindBuilding(b);
         b.alpha = lerp(b.alpha, behindB ? 0.36 : 1, 0.14);
-        collideCircleRect(b.x, b.y + 45, 200, 130, player);
-        for (var j = 0; j < npcs.length; j++) {
-            collideCircleRect(b.x, b.y + 45, 200, 130, npcs[j]);
+        if (hasPlayer) collideCircleRect(b.x, b.y + 45, 200, 130, player);
+        for (var j = 0; j < npcList.length; j++) {
+            collideCircleRect(b.x, b.y + 45, 200, 130, npcList[j]);
+        }
+    }
+    for (var i = 0; i < VILLAGE_LANDMARKS.length; i++) {
+        var lm = VILLAGE_LANDMARKS[i];
+        var behindL = isPlayerBehindLandmark(lm);
+        lm.alpha = lerp(lm.alpha, behindL ? 0.36 : 1, 0.14);
+        if (hasPlayer) collideCircleRect(lm.colX, lm.colY, lm.colW, lm.colH, player);
+        for (var j = 0; j < npcList.length; j++) {
+            collideCircleRect(lm.colX, lm.colY, lm.colW, lm.colH, npcList[j]);
         }
     }
 }
 
-function drawBlacksmithAnvilAndStatus() {
+function drawBlacksmithAnvilOnly() {
     // Simple geometric Blacksmith Anvil next to Bliskana's shop (300, -425)
     var ax = 415 - cam.x;
     var ay = -232 - cam.y;
@@ -292,74 +609,126 @@ function drawBlacksmithAnvilAndStatus() {
         fill(82, 84, 92);
         rect(ax - 12, ay + 6, 24, 8);
         rect(ax - 19, ay - 6, 38, 10);
+    }
+}
 
-        // Live Blacksmith forging sparks + overhead timer banner
-        if (player && player.blacksmithJob) {
-            var job = player.blacksmithJob;
-            var remMs = Math.max(0, job.finishAt - Date.now());
-            var bx = 400 - cam.x;
-            var by = -456 - cam.y;
-            if (remMs > 0) {
-                if (frameCount % 18 === 0) {
-                    spawnChipBurst(415, -240, [255, 160, 40], 2, 4);
-                }
-                var label = "Forging " + job.itemId + " (" + Math.ceil(remMs / 1000) + "s)";
-                ctx.font = "14px Arial";
-                var bw = Math.max(160, ctx.measureText(label).width + 20);
-                fill(0, 0, 0, 0.75);
-                rect(bx - bw / 2, by - 22, bw, 34);
-                fill(255, 205, 100);
-                textAlign("center");
-                text(label, bx, by - 6, 14);
-                var pct = constrain(1 - remMs / Math.max(1, job.durationMs), 0, 1);
-                fill(60, 40, 30);
-                rect(bx - bw / 2 + 8, by + 1, bw - 16, 6);
-                fill(240, 130, 30);
-                rect(bx - bw / 2 + 8, by + 1, (bw - 16) * pct, 6);
-            } else {
-                var readyLabel = job.itemId + " READY! [Space]";
-                ctx.font = "15px Arial";
-                var rw = Math.max(170, ctx.measureText(readyLabel).width + 22);
-                fill(0, 0, 0, 0.8);
-                rect(bx - rw / 2, by - 16, rw, 26);
-                fill(100, 245, 115);
-                textAlign("center");
-                text(readyLabel, bx, by + 2, 15);
+function drawBlacksmithStatusBanner() {
+    var ax = 415 - cam.x;
+    var ay = -232 - cam.y;
+    if (ax <= -120 || ax >= canvas.width + 120 || ay <= -160 || ay >= canvas.height + 160) return;
+
+    // Live Blacksmith forging sparks + overhead timer banner
+    if (typeof player !== "undefined" && player && player.blacksmithJob) {
+        var job = player.blacksmithJob;
+        var remMs = Math.max(0, job.finishAt - Date.now());
+        var bx = 400 - cam.x;
+        var by = -456 - cam.y;
+        if (remMs > 0) {
+            if (typeof frameCount === "number" && frameCount % 18 === 0) {
+                spawnChipBurst(415, -240, [255, 160, 40], 2, 4);
             }
+            var label = "Forging " + job.itemId + " (" + Math.ceil(remMs / 1000) + "s)";
+            ctx.font = "14px Arial";
+            var bw = Math.max(160, ctx.measureText(label).width + 20);
+            fill(0, 0, 0, 0.75);
+            rect(bx - bw / 2, by - 22, bw, 34);
+            fill(255, 205, 100);
+            textAlign("center");
+            text(label, bx, by - 6, 14);
+            var pct = constrain(1 - remMs / Math.max(1, job.durationMs), 0, 1);
+            fill(60, 40, 30);
+            rect(bx - bw / 2 + 8, by + 1, bw - 16, 6);
+            fill(240, 130, 30);
+            rect(bx - bw / 2 + 8, by + 1, (bw - 16) * pct, 6);
+        } else {
+            var readyLabel = job.itemId + " READY! [Space]";
+            ctx.font = "15px Arial";
+            var rw = Math.max(170, ctx.measureText(readyLabel).width + 22);
+            fill(0, 0, 0, 0.8);
+            rect(bx - rw / 2, by - 16, rw, 26);
+            fill(100, 245, 115);
+            textAlign("center");
+            text(readyLabel, bx, by + 2, 15);
         }
     }
 }
 
-function drawVillageBase() {
+function drawBlacksmithAnvilAndStatus() {
+    drawBlacksmithAnvilOnly();
+    drawBlacksmithStatusBanner();
+}
+
+function drawVillageBase(refY) {
     updateAndCollideVillage();
+    var splitY = (typeof refY === "number") ? refY : ((typeof player !== "undefined" && player) ? player.y : Infinity);
+
     for (var i = 0; i < VILLAGE_WALLS.length; i++) {
         var w = VILLAGE_WALLS[i];
-        if (!isPlayerBehindWall(w)) {
+        if (getWallSortY(w) <= splitY) {
             drawVillageWallSegment(w, 1);
         }
     }
     for (var i = 0; i < VILLAGE_BUILDINGS.length; i++) {
         var b = VILLAGE_BUILDINGS[i];
-        if (!player || player.y >= b.y + 80) {
+        if (getBuildingSortY(b) <= splitY) {
             drawVillageBuildingShape(b, 1);
         }
     }
-    drawBlacksmithAnvilAndStatus();
+    for (var i = 0; i < VILLAGE_LANDMARKS.length; i++) {
+        var lm = VILLAGE_LANDMARKS[i];
+        if (lm.sortY <= splitY) {
+            drawVillageLandmarkShape(lm, 1);
+        }
+    }
+    if (-225 <= splitY) {
+        drawBlacksmithAnvilOnly();
+    }
 }
 
-function drawVillageForeground() {
+function drawVillageForeground(refY) {
+    var splitY = (typeof refY === "number") ? refY : ((typeof player !== "undefined" && player) ? player.y : Infinity);
+    var fgList = [];
+
     for (var i = 0; i < VILLAGE_WALLS.length; i++) {
         var w = VILLAGE_WALLS[i];
-        if (isPlayerBehindWall(w)) {
-            drawVillageWallSegment(w, w.alpha);
+        if (getWallSortY(w) > splitY) {
+            fgList.push({ sortY: getWallSortY(w), ord: i, kind: "wall", obj: w });
         }
     }
     for (var i = 0; i < VILLAGE_BUILDINGS.length; i++) {
         var b = VILLAGE_BUILDINGS[i];
-        if (player && player.y < b.y + 80) {
-            drawVillageBuildingShape(b, b.alpha);
+        if (getBuildingSortY(b) > splitY) {
+            fgList.push({ sortY: getBuildingSortY(b), ord: 100 + i, kind: "bldg", obj: b });
         }
     }
+    for (var i = 0; i < VILLAGE_LANDMARKS.length; i++) {
+        var lm = VILLAGE_LANDMARKS[i];
+        if (lm.sortY > splitY) {
+            fgList.push({ sortY: lm.sortY, ord: 200 + i, kind: "lm", obj: lm });
+        }
+    }
+    if (-225 > splitY) {
+        fgList.push({ sortY: -225, ord: 300, kind: "anvil", obj: null });
+    }
+
+    fgList.sort(function(a, b) {
+        return a.sortY !== b.sortY ? (a.sortY - b.sortY) : (a.ord - b.ord);
+    });
+
+    for (var k = 0; k < fgList.length; k++) {
+        var item = fgList[k];
+        if (item.kind === "wall") {
+            drawVillageWallSegment(item.obj, item.obj.alpha);
+        } else if (item.kind === "bldg") {
+            drawVillageBuildingShape(item.obj, item.obj.alpha);
+        } else if (item.kind === "lm") {
+            drawVillageLandmarkShape(item.obj, item.obj.alpha);
+        } else if (item.kind === "anvil") {
+            drawBlacksmithAnvilOnly();
+        }
+    }
+
+    drawBlacksmithStatusBanner();
 }
 
 // ---------------------------------------------------------
@@ -451,7 +820,7 @@ DroppedItem.prototype.update = function() {
     this.vy *= 0.93;
 
     // After poppy bounce settles (~38 frames), magnetically glide into player!
-    if (this.age >= 38 && player) {
+    if (this.age >= 38 && typeof player !== "undefined" && player) {
         var dx = player.x - this.x;
         var dy = player.y - this.y;
         var d = Math.hypot(dx, dy);
@@ -466,7 +835,7 @@ DroppedItem.prototype.update = function() {
             if (d < player.size + 14) {
                 this.collected = true;
                 addResourceToBag(this.itemName, this.qty);
-                var info = RESOURCE_ITEMS[this.itemName];
+                var info = typeof RESOURCE_ITEMS !== "undefined" ? RESOURCE_ITEMS[this.itemName] : null;
                 spawnChipBurst(player.x, player.y, info ? info.color : [255, 255, 255], 3, 4);
             }
         }
@@ -474,7 +843,7 @@ DroppedItem.prototype.update = function() {
 };
 
 DroppedItem.prototype.draw = function() {
-    var info = RESOURCE_ITEMS[this.itemName];
+    var info = typeof RESOURCE_ITEMS !== "undefined" ? RESOURCE_ITEMS[this.itemName] : null;
     var col = info ? info.color : [220, 220, 220];
     var sx = this.x - cam.x;
     var sy = this.y - cam.y;
@@ -512,7 +881,7 @@ DroppedItem.prototype.draw = function() {
 
 function spawnDroppedItems(x, y, itemName, qty, collectable) {
     var count = Math.max(1, Math.min(8, qty || 1));
-    var info = RESOURCE_ITEMS[itemName];
+    var info = typeof RESOURCE_ITEMS !== "undefined" ? RESOURCE_ITEMS[itemName] : null;
     if (!collectable) {
         spawnChipBurst(x, y - 10, info ? info.color : [180, 180, 180], 10, 6);
         return;
@@ -525,24 +894,100 @@ function spawnDroppedItems(x, y, itemName, qty, collectable) {
 }
 
 // ---------------------------------------------------------
-// 5. WORLD NODES — ROTATED LEAF TREES, MULTI-SQUARE ROCKS & ORES
-//    WITH PER-SQUARE INDEPENDENT POP SHAKE ON HIT
+// 5. WORLD NODES — TWO-PASS SILHOUETTE TREES, ROCKS & ORES
+//    WITH CRISP 3PX OUTER BORDER + SUBTLE 1PX INNER LINES
 // ---------------------------------------------------------
 
 function drawRotatedBox(cx, cy, w, h, angle, col, alpha, borderW, flashAlpha) {
     var b = borderW !== undefined ? borderW : 3;
+    var a = alpha !== undefined ? alpha : 1;
     ctx.save();
     ctx.translate(cx, cy);
     if (angle) ctx.rotate(angle);
-    fill(0, 0, 0, alpha);
-    ctx.fillRect(-w / 2 - b, -h / 2 - b, w + b * 2, h + b * 2);
-    fill(col[0], col[1], col[2], alpha);
+    if (b > 0) {
+        fill(0, 0, 0, a);
+        ctx.fillRect(-w / 2 - b, -h / 2 - b, w + b * 2, h + b * 2);
+    }
+    fill(col[0], col[1], col[2], a);
     ctx.fillRect(-w / 2, -h / 2, w, h);
     if (flashAlpha && flashAlpha > 0) {
-        fill(255, 255, 255, flashAlpha * alpha);
+        fill(255, 255, 255, flashAlpha * a);
         ctx.fillRect(-w / 2, -h / 2, w, h);
     }
     ctx.restore();
+}
+
+function _getNodeScratchCanvas() {
+    if (_nodeScratchCache === false) return null;
+    if (_nodeScratchCache) return _nodeScratchCache;
+    try {
+        if (typeof document !== "undefined" && document && typeof document.createElement === "function") {
+            var c = document.createElement("canvas");
+            c.width = 320;
+            c.height = 320;
+            var sctx = c.getContext && c.getContext("2d");
+            if (sctx && typeof sctx.clearRect === "function") {
+                _nodeScratchCache = { canvas: c, ctx: sctx, w: 320, h: 320, ox: 160, oy: 190 };
+                return _nodeScratchCache;
+            }
+        }
+    } catch (e) {}
+    _nodeScratchCache = false;
+    return null;
+}
+
+// Two-pass geometric cluster renderer:
+// Pass 1: Pure black expanded silhouette (+3px) — ONE clean unified outer outline!
+// Pass 2: Flat colored fills + crisp subtle 1px inner lines (rgba(0,0,0,0.45))!
+function drawClusterTwoPass(targetCtx, parts, baseX, baseY, wind, alpha, flashAlpha, isTree, pal) {
+    if (!parts || !parts.length || !targetCtx) return;
+    var darkCol = pal.rockDark || pal.rock;
+
+    // Pass 1: Outer Silhouette (pure black, +3px expanded, NO inner strokes)
+    targetCtx.fillStyle = "rgba(0, 0, 0, " + alpha + ")";
+    for (var i = 0; i < parts.length; i++) {
+        var pt = parts[i];
+        if (!isTree && pt.kind === "ore" && (!pal || !pal.ore)) continue;
+        var pad = (!isTree && pt.kind === "ore") ? 2 : 3;
+        var px = baseX + pt.x + (isTree ? wind * pt.wind : 0) + pt.ox;
+        var py = baseY + pt.y + pt.oy;
+        var ang = pt.baseRot + (isTree ? wind * 0.015 * pt.wind : 0) + pt.rot;
+        targetCtx.save();
+        targetCtx.translate(px, py);
+        if (ang) targetCtx.rotate(ang);
+        targetCtx.fillRect(-pt.w / 2 - pad, -pt.h / 2 - pad, pt.w + pad * 2, pt.h + pad * 2);
+        targetCtx.restore();
+    }
+
+    // Pass 2: Inner Flat Colored Fills + Crisp 1px Subtle Inner Lines
+    for (var j = 0; j < parts.length; j++) {
+        var pt2 = parts[j];
+        var col;
+        if (isTree) {
+            col = pt2.layer === "back" ? pal.leavesBack : pal.leaves;
+        } else {
+            col = pt2.kind === "ore" ? pal.ore : (pt2.dark ? darkCol : pal.rock);
+        }
+        if (!col) continue;
+        var px2 = baseX + pt2.x + (isTree ? wind * pt2.wind : 0) + pt2.ox;
+        var py2 = baseY + pt2.y + pt2.oy;
+        var ang2 = pt2.baseRot + (isTree ? wind * 0.015 * pt2.wind : 0) + pt2.rot;
+        targetCtx.save();
+        targetCtx.translate(px2, py2);
+        if (ang2) targetCtx.rotate(ang2);
+        targetCtx.fillStyle = "rgba(" + col[0] + ", " + col[1] + ", " + col[2] + ", " + alpha + ")";
+        targetCtx.fillRect(-pt2.w / 2, -pt2.h / 2, pt2.w, pt2.h);
+        if (flashAlpha && flashAlpha > 0) {
+            targetCtx.fillStyle = "rgba(255, 255, 255, " + (flashAlpha * alpha) + ")";
+            targetCtx.fillRect(-pt2.w / 2, -pt2.h / 2, pt2.w, pt2.h);
+        }
+        if (typeof targetCtx.strokeRect === "function") {
+            targetCtx.lineWidth = 1;
+            targetCtx.strokeStyle = "rgba(0, 0, 0, " + (0.45 * alpha) + ")";
+            targetCtx.strokeRect(-pt2.w / 2, -pt2.h / 2, pt2.w, pt2.h);
+        }
+        targetCtx.restore();
+    }
 }
 
 function buildWorldNodeParts(category, size, seed, hasOre) {
@@ -641,6 +1086,7 @@ function WorldNode(data) {
     this.shake = 0;
     this.invulnUntil = 0;
     this.alpha = 1;
+    this.trunkAlpha = 1;
     this._lastLocalHitAt = 0;
     var pal = NODE_PALETTES[this.kind];
     this.parts = buildWorldNodeParts(this.category, this.size, this.seed, Boolean(pal && pal.ore));
@@ -669,9 +1115,37 @@ WorldNode.prototype.isVisible = function() {
     return sx >= -margin && sx <= canvas.width + margin && sy >= -margin && sy <= canvas.height + margin;
 };
 
+function isEntityBehindNode(ent, node) {
+    if (!ent || !node || node.depleted) return false;
+    var s = node.size || 28;
+    if (node.category === "tree") {
+        return (
+            ent.x > node.x - s * 3.1 &&
+            ent.x < node.x + s * 3.1 &&
+            ent.y < node.y + s * 0.4 &&
+            ent.y > node.y - s * 5.6
+        );
+    }
+    return (
+        ent.y < node.y + 8 &&
+        dist(ent.x, ent.y, node.x, node.y - s * 0.25) < s * 1.45
+    );
+}
+
+function isEntityBehindTreeTrunk(ent, node) {
+    if (!ent || !node || node.depleted || node.category !== "tree") return false;
+    var s = node.size || 26;
+    return (
+        ent.y < node.y + 4 &&
+        ent.y > node.y - s * 3.1 &&
+        Math.abs(ent.x - node.x) < s * 1.25
+    );
+}
+
 WorldNode.prototype.updateVisual = function() {
     if (this.depleted) {
-        if ((!window.mp || !window.mp.isOnline()) && this.respawnAt > 0 && Date.now() >= this.respawnAt) {
+        var online = typeof window !== "undefined" && window.mp && typeof window.mp.isOnline === "function" && window.mp.isOnline();
+        if (!online && this.respawnAt > 0 && Date.now() >= this.respawnAt) {
             this.depleted = false;
             this.hp = this.maxHp;
             this.respawnAt = 0;
@@ -705,33 +1179,18 @@ WorldNode.prototype.updateVisual = function() {
         }
     }
 
-    var behind = false;
-    if (typeof player !== "undefined" && player) {
-        if (this.category === "tree") {
-            var s = this.size;
-            if (
-                player.x > this.x - s * 3.1 &&
-                player.x < this.x + s * 3.1 &&
-                player.y < this.y + s * 0.4 &&
-                player.y > this.y - s * 5.6
-            ) {
-                behind = true;
-            }
-        } else {
-            if (dist(player.x, player.y, this.x, this.y - this.size * 0.25) < this.size * 1.45 && player.y < this.y + 8) {
-                behind = true;
-            }
-        }
-    }
+    var behind = (typeof player !== "undefined" && player) ? isEntityBehindNode(player, this) : false;
+    var behindTrunk = (typeof player !== "undefined" && player) ? isEntityBehindTreeTrunk(player, this) : false;
     this.alpha = lerp(this.alpha, behind ? 0.36 : 1, 0.14);
+    this.trunkAlpha = lerp(this.trunkAlpha, behindTrunk ? 0.36 : 1, 0.14);
 };
 
 WorldNode.prototype.collidePlayer = function(p) {
-    if (this.depleted) return;
+    if (this.depleted || !p) return;
     var colRadius = this.category === "tree" ? this.size * 0.56 : this.size * 0.82;
     var dx = p.x - this.x;
     var dy = p.y - this.y;
-    var minD = colRadius + p.size;
+    var minD = colRadius + (p.size || 20);
     if (Math.abs(dx) < minD && Math.abs(dy) < minD) {
         var d = Math.hypot(dx, dy);
         if (d < minD && d > 0.001) {
@@ -752,116 +1211,156 @@ function drawBranch(x1, y1, x2, y2, thickness, col, alpha) {
     line(x1, y1, x2, y2);
 }
 
-// Pass 1 (BEFORE players): trunk + full angled branches OR rock/ore when player is in front
-WorldNode.prototype.drawBase = function() {
+// Draw clean two-pass tree trunk & angled branches (seamless joins + optional behind transparency!)
+WorldNode.prototype.drawTrunk = function(alphaOverride) {
+    if (!this.isVisible() || this.category !== "tree") return;
+    var pal = NODE_PALETTES[this.kind] || NODE_PALETTES["Oak Tree"];
+    var shakeX = this.shake > 0 ? Math.sin(this.shake * 2.8) * this.shake * 0.5 : 0;
+    var sx = this.x - cam.x + shakeX;
+    var sy = this.y - cam.y;
+    var s = this.size;
+    var a = alphaOverride !== undefined ? alphaOverride : this.trunkAlpha;
+
+    // Standardized soft ground shadow
+    fill(0, 0, 0, 0.22 * a);
+    ellipse(sx, sy + 5, s * 1.45, s * 0.52, 0);
+
+    var tw = s * 0.85;
+    var th = s * 2.75;
+    var branches = [
+        [sx - tw * 0.25, sy - th * 0.58, sx - s * 1.65, sy - th * 0.92, s * 0.34],
+        [sx - s * 0.95,  sy - th * 0.75, sx - s * 1.25, sy - th * 1.18, s * 0.24],
+        [sx + tw * 0.25, sy - th * 0.52, sx + s * 1.60, sy - th * 0.88, s * 0.34],
+        [sx + s * 0.90,  sy - th * 0.70, sx + s * 1.20, sy - th * 1.14, s * 0.24],
+        [sx - tw * 0.15, sy - th * 0.85, sx - s * 0.75, sy - th * 1.32, s * 0.28],
+        [sx + tw * 0.15, sy - th * 0.85, sx + s * 0.70, sy - th * 1.30, s * 0.28]
+    ];
+
+    // Pass 1: Unified black branch & trunk outer silhouette (no heavy black seams at branch forks!)
+    for (var i = 0; i < branches.length; i++) {
+        var br = branches[i];
+        strokeWeight(br[4] + 5);
+        stroke(0, 0, 0, a);
+        line(br[0], br[1], br[2], br[3]);
+    }
+    fill(0, 0, 0, a);
+    rect(sx - tw / 2 - 3, sy - th - 3, tw + 6, th + 6);
+    rect(sx - tw * 0.85 - 3, sy - s * 0.32 - 3, tw * 1.7 + 6, s * 0.38 + 6);
+
+    // Pass 2: Flat brown branch, root & trunk fills cleanly layered on top
+    for (var j = 0; j < branches.length; j++) {
+        var br2 = branches[j];
+        strokeWeight(br2[4]);
+        stroke(pal.trunk[0], pal.trunk[1], pal.trunk[2], a);
+        line(br2[0], br2[1], br2[2], br2[3]);
+    }
+    fill(pal.trunk[0], pal.trunk[1], pal.trunk[2], a);
+    rect(sx - tw * 0.85, sy - s * 0.32, tw * 1.7, s * 0.38);
+    rect(sx - tw / 2, sy - th, tw, th);
+
+    if (this.hitFlash > 0) {
+        fill(255, 255, 255, 0.5 * a);
+        rect(sx - tw / 2, sy - th, tw, th);
+    }
+};
+
+// Pass 1 (BEFORE players): only draw trunks & rocks/ores whose base y <= player.y!
+WorldNode.prototype.drawBase = function(refY) {
     if (!this.isVisible()) return;
+    var splitY = (typeof refY === "number") ? refY : ((typeof player !== "undefined" && player) ? player.y : Infinity);
+    if (this.y > splitY) return;
+
+    if (this.category === "tree") {
+        this.drawTrunk(1);
+        return;
+    }
+
+    var pal = NODE_PALETTES[this.kind] || NODE_PALETTES["Stone Rock"];
+    var shakeX = this.shake > 0 ? Math.sin(this.shake * 2.8) * this.shake * 0.5 : 0;
+    this.drawRockOrOre(this.x - cam.x + shakeX, this.y - cam.y, this.size, pal, 1);
+};
+
+// Overhead Tree Canopy (two-pass outer silhouette + crisp 1px subtle inner lines!)
+WorldNode.prototype.drawCanopyOnly = function() {
+    if (!this.isVisible() || this.category !== "tree") return;
+    var pal = NODE_PALETTES[this.kind] || NODE_PALETTES["Oak Tree"];
+    var shakeX = this.shake > 0 ? Math.sin(this.shake * 2.8) * this.shake * 0.5 : 0;
+    var sx = this.x - cam.x + shakeX;
+    var sy = this.y - cam.y;
+    var s = this.size;
+    var wind = Math.sin(Date.now() * 0.0014 + this.seed * 0.15) * 2.6;
+    var a = this.alpha;
+    var cy = sy - s * 2.95;
+    var flashA = this.hitFlash > 0 ? 0.35 : 0;
+
+    // Subtle upper twig forks peeking cleanly from base of canopy
+    drawBranch(sx - s * 0.3, cy + s * 0.52, sx - s * 1.15, cy + s * 0.08, s * 0.22, pal.trunk, a);
+    drawBranch(sx + s * 0.3, cy + s * 0.52, sx + s * 1.12, cy + s * 0.10, s * 0.22, pal.trunk, a);
+
+    // Two-pass canopy silhouette (uses clean scratch buffer when transparent so overlapping leaves never darken!)
+    if (this.parts) {
+        var scratch = a < 0.99 ? _getNodeScratchCanvas() : null;
+        if (scratch && typeof ctx.drawImage === "function") {
+            var sctx = scratch.ctx;
+            sctx.clearRect(0, 0, scratch.w, scratch.h);
+            drawClusterTwoPass(sctx, this.parts, scratch.ox, scratch.oy, wind, 1, flashA, true, pal);
+            ctx.save();
+            var prevA = ctx.globalAlpha;
+            ctx.globalAlpha = (typeof prevA === "number" ? prevA : 1) * a;
+            ctx.drawImage(scratch.canvas, Math.round(sx - scratch.ox), Math.round(cy - scratch.oy));
+            ctx.restore();
+        } else {
+            drawClusterTwoPass(ctx, this.parts, sx, cy, wind, a, flashA, true, pal);
+        }
+    }
+
+    this.drawHealthBar(sx, sy + s * 0.85, s * 2.0);
+};
+
+// Pass 2 (AFTER players): draw foreground trunks/rocks (y > player.y) + tree canopies + health bars
+WorldNode.prototype.drawCanopy = function(refY) {
+    if (!this.isVisible()) return;
+    var splitY = (typeof refY === "number") ? refY : ((typeof player !== "undefined" && player) ? player.y : Infinity);
     var pal = NODE_PALETTES[this.kind] || NODE_PALETTES["Stone Rock"];
     var shakeX = this.shake > 0 ? Math.sin(this.shake * 2.8) * this.shake * 0.5 : 0;
     var sx = this.x - cam.x + shakeX;
     var sy = this.y - cam.y;
     var s = this.size;
 
-    if (this.category === "tree") {
-        // Standardized soft ground shadow
-        fill(0, 0, 0, 0.22);
-        ellipse(sx, sy + 5, s * 1.45, s * 0.52, 0);
-
-        var tw = s * 0.85;
-        var th = s * 2.75;
-
-        // Angled branches reaching outward into left, right & upper canopy
-        drawBranch(sx - tw * 0.25, sy - th * 0.58, sx - s * 1.65, sy - th * 0.92, s * 0.34, pal.trunk, 1);
-        drawBranch(sx - s * 0.95,  sy - th * 0.75, sx - s * 1.25, sy - th * 1.18, s * 0.24, pal.trunk, 1);
-        drawBranch(sx + tw * 0.25, sy - th * 0.52, sx + s * 1.6,  sy - th * 0.88, s * 0.34, pal.trunk, 1);
-        drawBranch(sx + s * 0.9,   sy - th * 0.7,  sx + s * 1.2,  sy - th * 1.14, s * 0.24, pal.trunk, 1);
-        drawBranch(sx - tw * 0.15, sy - th * 0.85, sx - s * 0.75, sy - th * 1.32, s * 0.28, pal.trunk, 1);
-        drawBranch(sx + tw * 0.15, sy - th * 0.85, sx + s * 0.7,  sy - th * 1.3,  s * 0.28, pal.trunk, 1);
-
-        // Clean flat blocky trunk + roots
-        fill(0, 0, 0);
-        rect(sx - tw / 2 - 3, sy - th - 3, tw + 6, th + 6);
-        rect(sx - tw * 0.85 - 3, sy - s * 0.32 - 3, tw * 1.7 + 6, s * 0.38 + 6);
-        fill(pal.trunk[0], pal.trunk[1], pal.trunk[2]);
-        rect(sx - tw * 0.85, sy - s * 0.32, tw * 1.7, s * 0.38);
-        rect(sx - tw / 2, sy - th, tw, th);
-
-        if (this.hitFlash > 0) {
-            fill(255, 255, 255, 0.5);
-            rect(sx - tw / 2, sy - th, tw, th);
-        }
-        return;
-    }
-
-    if (typeof player === "undefined" || !player || player.y >= this.y) {
-        this.drawRockOrOre(sx, sy, s, pal, 1);
-    }
-};
-
-// Pass 2 (AFTER players): rotated swaying leaf squares (each popping independently on hit!) + behind-player rocks
-WorldNode.prototype.drawCanopy = function() {
-    if (!this.isVisible()) return;
-    var pal = NODE_PALETTES[this.kind] || NODE_PALETTES["Stone Rock"];
-    var sx = this.x - cam.x;
-    var sy = this.y - cam.y;
-    var s = this.size;
-
     if (this.category !== "tree") {
-        if (typeof player !== "undefined" && player && player.y < this.y) {
+        if (this.y > splitY) {
             this.drawRockOrOre(sx, sy, s, pal, this.alpha);
         }
         this.drawHealthBar(sx, sy + s * 0.95, s * 1.8);
         return;
     }
 
-    var wind = Math.sin(Date.now() * 0.0014 + this.seed * 0.15) * 2.6;
-    var a = this.alpha;
-    var cy = sy - s * 2.95;
-    var flashA = this.hitFlash > 0 ? 0.35 : 0;
-
-    // Draw back-layer rotated leaf squares first, then main upper canopy squares
-    if (this.parts) {
-        for (var i = 0; i < this.parts.length; i++) {
-            var pt = this.parts[i];
-            var col = pt.layer === "back" ? pal.leavesBack : pal.leaves;
-            var px = sx + pt.x + wind * pt.wind + pt.ox;
-            var py = cy + pt.y + pt.oy;
-            var ang = pt.baseRot + wind * 0.015 * pt.wind + pt.rot;
-            drawRotatedBox(px, py, pt.w, pt.h, ang, col, a, 3, flashA);
-        }
+    if (this.y > splitY) {
+        this.drawTrunk(this.trunkAlpha);
     }
-
-    // Subtle upper twig forks peeking cleanly at base of canopy
-    drawBranch(sx - s * 0.3, cy + s * 0.52, sx - s * 1.15, cy + s * 0.08, s * 0.22, pal.trunk, a);
-    drawBranch(sx + s * 0.3, cy + s * 0.52, sx + s * 1.12, cy + s * 0.10, s * 0.22, pal.trunk, a);
-
-    this.drawHealthBar(sx, sy + s * 0.85, s * 2.0);
+    this.drawCanopyOnly();
 };
 
-// Multi-square geometric boulder + rotated ore crystal chunks (each shakes independently on hit!)
+// Multi-square geometric boulder + rotated ore crystal chunks (two-pass crisp 3px outer silhouette + 1px inner lines!)
 WorldNode.prototype.drawRockOrOre = function(sx, sy, s, pal, a) {
-    fill(0, 0, 0, 0.22 * a);
+    var alpha = a !== undefined ? a : 1;
+    fill(0, 0, 0, 0.22 * alpha);
     ellipse(sx, sy + s * 0.48, s * 1.25, s * 0.46, 0);
 
     var flashA = this.hitFlash > 0 ? 0.48 : 0;
-    var darkCol = pal.rockDark || pal.rock;
-
     if (this.parts) {
-        for (var i = 0; i < this.parts.length; i++) {
-            var pt = this.parts[i];
-            var col = pt.kind === "ore" ? pal.ore : (pt.dark ? darkCol : pal.rock);
-            if (!col) continue;
-            var border = pt.kind === "ore" ? 2.5 : 3;
-            drawRotatedBox(
-                sx + pt.x + pt.ox,
-                sy + pt.y + pt.oy,
-                pt.w,
-                pt.h,
-                pt.baseRot + pt.rot,
-                col,
-                a,
-                border,
-                flashA
-            );
+        var scratch = alpha < 0.99 ? _getNodeScratchCanvas() : null;
+        if (scratch && typeof ctx.drawImage === "function") {
+            var sctx = scratch.ctx;
+            sctx.clearRect(0, 0, scratch.w, scratch.h);
+            drawClusterTwoPass(sctx, this.parts, scratch.ox, scratch.oy, 0, 1, flashA, false, pal);
+            ctx.save();
+            var prevA = ctx.globalAlpha;
+            ctx.globalAlpha = (typeof prevA === "number" ? prevA : 1) * alpha;
+            ctx.drawImage(scratch.canvas, Math.round(sx - scratch.ox), Math.round(sy - scratch.oy));
+            ctx.restore();
+        } else {
+            drawClusterTwoPass(ctx, this.parts, sx, sy, 0, alpha, flashA, false, pal);
         }
     }
 };
@@ -876,7 +1375,10 @@ WorldNode.prototype.drawHealthBar = function(sx, sy, barW) {
     rect(sx - barW / 2, sy + 2, constrain(this.hp / this.maxHp, 0, 1) * barW, 4);
 };
 
-// Deterministic local world generator (matches server/server.js for Offline Solo)
+// ---------------------------------------------------------
+// 6. DETERMINISTIC WORLD GENERATOR (DENSE ELF FOREST!)
+// ---------------------------------------------------------
+
 function createSeededRng(seed) {
     var s = seed >>> 0;
     return function() {
@@ -891,6 +1393,14 @@ function isBlockedWorldSpawn(x, y) {
     for (var i = 0; i < portals.length; i++) {
         if (dist(x, y, portals[i][0], portals[i][1]) < 420) return true;
     }
+    // Keep a neat clearing right around POI centers (shrines, campfires, oasis water)
+    if (typeof WORLD_POIS !== "undefined" && Array.isArray(WORLD_POIS)) {
+        for (var p = 0; p < WORLD_POIS.length; p++) {
+            var poi = WORLD_POIS[p];
+            if (!poi || poi.kind === "village" || poi.kind === "dungeon" || poi.kind === "slime_plains") continue;
+            if (dist(x, y, poi.x, poi.y) < 270) return true;
+        }
+    }
     return false;
 }
 
@@ -899,17 +1409,18 @@ function generateLocalWorldNodes() {
     var rng = createSeededRng(133742);
     var idNum = 1;
 
-    function addRegion(count, minX, maxX, minY, maxY, spec) {
+    function addRegion(count, minX, maxX, minY, maxY, spec, minSpacing) {
+        var spacing = minSpacing || 165;
         var attempts = 0;
         var placed = 0;
-        while (placed < count && attempts < count * 8) {
+        while (placed < count && attempts < count * 10) {
             attempts++;
             var x = Math.round(minX + rng() * (maxX - minX));
             var y = Math.round(minY + rng() * (maxY - minY));
             if (isBlockedWorldSpawn(x, y)) continue;
             var overlap = false;
             for (var i = 0; i < worldNodes.length; i++) {
-                if (dist(x, y, worldNodes[i].x, worldNodes[i].y) < 165) {
+                if (dist(x, y, worldNodes[i].x, worldNodes[i].y) < spacing) {
                     overlap = true;
                     break;
                 }
@@ -948,10 +1459,11 @@ function generateLocalWorldNodes() {
     addRegion(20, 3000, 16000, -3000, 3000, { kind: "Frost Rock", category: "rock", size: 30, hp: 130, dropItem: "Stone", dropQty: 4 });
     addRegion(26, 3200, 16000, -3000, 3000, { kind: "Frostium Ore", category: "ore", size: 30, hp: 200, dropItem: "Frostium Ore", dropQty: 3 });
 
-    // Forest — Tall Elf Trees, Stone Rocks, Mythril Ore
-    addRegion(44, -3800, 5000, -18500, -9300, { kind: "Elf Tree", category: "tree", size: 30, hp: 130, dropItem: "Wood", dropQty: 5 });
-    addRegion(18, -3500, 4500, -18500, -9500, { kind: "Stone Rock", category: "rock", size: 30, hp: 150, dropItem: "Stone", dropQty: 4 });
-    addRegion(24, -3500, 4500, -18500, -9500, { kind: "Mythril Ore", category: "ore", size: 30, hp: 260, dropItem: "Mythril Ore", dropQty: 3 });
+    // Elf Forest — Lush Enchanted Woodland (~145 Tall Elf Trees + Stone Rocks + Mythril Ore clusters!)
+    for (var ef = 0; ef < ELF_FOREST_TREE_SPECS.length; ef++) {
+        var rgn = ELF_FOREST_TREE_SPECS[ef];
+        addRegion(rgn.count, rgn.minX, rgn.maxX, rgn.minY, rgn.maxY, rgn.spec, 160);
+    }
 
     // Molten — Charred Trees, Obsidian Rocks, Magma Ore
     addRegion(24, -3600, 4600, 9400, 17000, { kind: "Charred Tree", category: "tree", size: 27, hp: 150, dropItem: "Wood", dropQty: 4 });
@@ -960,7 +1472,7 @@ function generateLocalWorldNodes() {
 }
 
 function addResourceToBag(itemName, qty) {
-    if (!player || !itemName || !qty) return;
+    if (typeof player === "undefined" || !player || !itemName || !qty) return;
     if (typeof addItemToPlayerInventory === "function") {
         addItemToPlayerInventory(player, itemName, qty, false);
     } else {
@@ -969,18 +1481,11 @@ function addResourceToBag(itemName, qty) {
     }
 }
 
-// Unified Base Pass (BEFORE NPCs & Players)
-function drawWorldBase() {
-    drawVillageBase();
-    for (var i = 0; i < worldNodes.length; i++) {
-        worldNodes[i].updateVisual();
-        worldNodes[i].collidePlayer(player);
-        worldNodes[i].drawBase();
-    }
-}
+// ---------------------------------------------------------
+// 7. UNIFIED Y-SORTED DEPTH RENDERING & FALLBACK PASSES
+// ---------------------------------------------------------
 
-// Unified Foreground Pass (AFTER Players, BEFORE HUD)
-function drawWorldForeground() {
+function _updateAndDrawDropsAndChips() {
     for (var i = droppedItems.length - 1; i >= 0; i--) {
         droppedItems[i].update();
         if (droppedItems[i].collected) {
@@ -989,15 +1494,394 @@ function drawWorldForeground() {
         }
         droppedItems[i].draw();
     }
-    drawVillageForeground();
-    for (var i = 0; i < worldNodes.length; i++) {
-        worldNodes[i].drawCanopy();
-    }
-    for (var i = chipParticles.length - 1; i >= 0; i--) {
-        chipParticles[i].update();
-        chipParticles[i].draw();
-        if (chipParticles[i].life <= 0) {
-            chipParticles.splice(i, 1);
+    for (var j = chipParticles.length - 1; j >= 0; j--) {
+        chipParticles[j].update();
+        chipParticles[j].draw();
+        if (chipParticles[j].life <= 0) {
+            chipParticles.splice(j, 1);
         }
     }
+}
+
+function _drawLocalPlayerWorldSprite(p) {
+    if (!p) return;
+    if (typeof p.drawWorldBody === "function") {
+        p.drawWorldBody();
+        return;
+    }
+    if (typeof p.drawBody === "function") {
+        p.drawBody();
+        return;
+    }
+    // Lightweight mock/wrapper objects (e.g., unit tests or custom wrappers)
+    if (!p.hotbarSlots && typeof p.draw === "function") {
+        p.draw();
+        return;
+    }
+
+    // Exact world-space sprite rendering matching player.js (body, armor, hp bar, weapon)
+    if (p.dodgeTrail && p.dodgeTrail.length) {
+        for (var dtIdx = 0; dtIdx < p.dodgeTrail.length; dtIdx++) {
+            var tr = p.dodgeTrail[dtIdx];
+            var ta = (tr.life / 16) * 0.4;
+            fill(180, 240, 255, ta);
+            ellipse(tr.x - cam.x, tr.y - cam.y, 19, 19, 0);
+        }
+    }
+    var bodyAlpha = p.invulnFrames > 0 ? 0.65 : 1;
+    var sx = p.x - cam.x;
+    var sy = p.y - cam.y;
+    var sz = p.size || 20;
+    fill(0, 0, 0, 0.22 * bodyAlpha);
+    ellipse(sx, sy + 15, 22, 9, 0);
+    fill(0, 0, 0, bodyAlpha);
+    ellipse(sx, sy, 23, 23, 0);
+    fill(255, 200, 155, bodyAlpha);
+    ellipse(sx, sy, 20, 20, 0);
+    if (typeof drawPlayerArmor === "function") {
+        drawPlayerArmor(p.x, p.y, p.armorSlots || p.armor);
+    }
+    if (p.invulnFrames > 0) {
+        strokeWeight(3);
+        stroke(170, 245, 255, 0.85);
+        eEllipse(sx, sy, 26, 26, 0);
+    }
+    fill(0, 0, 0);
+    rect(sx - sz - 2, sy + sz + 10, sz * 2 + 4, 9);
+    fill(255, 0, 0);
+    rect(sx - sz, sy + sz + 12, sz * 2, 5);
+    fill(0, 255, 0);
+    rect(sx - sz, sy + sz + 12, constrain(p.hp / Math.max(1, p.maxHp), 0, 1) * (sz * 2), 5);
+    if (typeof drawPlayerWeapon === "function" && p.inventory) {
+        drawPlayerWeapon(p.x, p.y, p.r, p.inventory[p.selectedInventory], p.attacking, p.swingDir);
+    }
+}
+
+// Unified Y-sorted painter's pass combining ALL visible world obstacles
+// (village walls, buildings, landmarks, rocks/ores, tree trunks) AND
+// ALL provided entity renderers in ONE back-to-front pass, followed by
+// overhead tree canopies, health bars, dropped items & chips!
+function drawWorldWithDepth(drawEntitiesList) {
+    updateAndCollideVillage();
+
+    var hasPlayer = typeof player !== "undefined" && player;
+    var renderItems = [];
+    var visibleTrees = [];
+    var visibleRocks = [];
+    var orderSeq = 0;
+
+    // 1. Village Walls
+    for (var wi = 0; wi < VILLAGE_WALLS.length; wi++) {
+        var w = VILLAGE_WALLS[wi];
+        var wsx = w.x - cam.x;
+        var wsy = w.y - cam.y;
+        if (wsx > canvas.width + 60 || wsx + w.w < -60 || wsy > canvas.height + 160 || wsy + w.h + 100 < -60) continue;
+        (function(wallObj, ord) {
+            var wy = getWallSortY(wallObj);
+            renderItems.push({
+                sortY: wy,
+                ord: ord,
+                draw: function() {
+                    var a = (hasPlayer && player.y < wy) ? wallObj.alpha : 1;
+                    drawVillageWallSegment(wallObj, a);
+                }
+            });
+        })(w, orderSeq++);
+    }
+
+    // 2. Village Buildings
+    for (var bi = 0; bi < VILLAGE_BUILDINGS.length; bi++) {
+        var b = VILLAGE_BUILDINGS[bi];
+        if (b.x - cam.x > canvas.width + 60 || b.x + 220 - cam.x < -60 || b.y - cam.y > canvas.height + 60 || b.y + 230 - cam.y < -60) continue;
+        (function(bldgObj, ord) {
+            var by = getBuildingSortY(bldgObj);
+            renderItems.push({
+                sortY: by,
+                ord: ord,
+                draw: function() {
+                    var a = (hasPlayer && player.y < by) ? bldgObj.alpha : 1;
+                    drawVillageBuildingShape(bldgObj, a);
+                }
+            });
+        })(b, orderSeq++);
+    }
+
+    // 3. New Village Hub Landmarks (Merchant, Storage Chest, Bounty Board, Skill Master)
+    for (var li = 0; li < VILLAGE_LANDMARKS.length; li++) {
+        var lm = VILLAGE_LANDMARKS[li];
+        var lsx = lm.x - cam.x;
+        var lsy = lm.y - cam.y;
+        if (lsx > canvas.width + 80 || lsx + lm.w < -80 || lsy > canvas.height + 80 || lsy + lm.h + 40 < -80) continue;
+        (function(lmObj, ord) {
+            renderItems.push({
+                sortY: lmObj.sortY,
+                ord: ord,
+                draw: function() {
+                    var a = (hasPlayer && player.y < lmObj.sortY) ? lmObj.alpha : 1;
+                    drawVillageLandmarkShape(lmObj, a);
+                }
+            });
+        })(lm, orderSeq++);
+    }
+
+    // 4. Blacksmith Anvil
+    var anvilSx = 415 - cam.x;
+    var anvilSy = -232 - cam.y;
+    if (anvilSx > -120 && anvilSx < canvas.width + 120 && anvilSy > -160 && anvilSy < canvas.height + 160) {
+        renderItems.push({
+            sortY: -225,
+            ord: orderSeq++,
+            draw: drawBlacksmithAnvilOnly
+        });
+    }
+
+    // 5. World Nodes (Trees trunks + Rocks/Ores)
+    for (var ni = 0; ni < worldNodes.length; ni++) {
+        var nd = worldNodes[ni];
+        nd.updateVisual();
+        if (hasPlayer) nd.collidePlayer(player);
+        if (!nd.isVisible()) continue;
+
+        if (nd.category === "tree") {
+            visibleTrees.push(nd);
+            (function(treeNode, ord) {
+                renderItems.push({
+                    sortY: treeNode.y,
+                    ord: ord,
+                    draw: function() {
+                        var a = (hasPlayer && player.y < treeNode.y) ? treeNode.trunkAlpha : 1;
+                        treeNode.drawTrunk(a);
+                    }
+                });
+            })(nd, orderSeq++);
+        } else {
+            visibleRocks.push(nd);
+            (function(rockNode, ord) {
+                renderItems.push({
+                    sortY: rockNode.y,
+                    ord: ord,
+                    draw: function() {
+                        var pal = NODE_PALETTES[rockNode.kind] || NODE_PALETTES["Stone Rock"];
+                        var shakeX = rockNode.shake > 0 ? Math.sin(rockNode.shake * 2.8) * rockNode.shake * 0.5 : 0;
+                        var a = (hasPlayer && player.y < rockNode.y) ? rockNode.alpha : 1;
+                        rockNode.drawRockOrOre(rockNode.x - cam.x + shakeX, rockNode.y - cam.y, rockNode.size, pal, a);
+                    }
+                });
+            })(nd, orderSeq++);
+        }
+    }
+
+    // 6. All Dynamic Entities (Local Player, Remote Players, NPCs)
+    if (Array.isArray(drawEntitiesList)) {
+        for (var ei = 0; ei < drawEntitiesList.length; ei++) {
+            var ent = drawEntitiesList[ei];
+            if (!ent || typeof ent.draw !== "function") continue;
+            var entSortY = (typeof ent.sortY === "number") ? ent.sortY : (typeof ent.y === "number" ? ent.y : 0);
+            renderItems.push({
+                sortY: entSortY,
+                ord: 10000 + ei,
+                draw: ent.draw
+            });
+        }
+    }
+
+    // Unified Back-to-Front Painter's Sort!
+    renderItems.sort(function(a, b) {
+        return a.sortY !== b.sortY ? (a.sortY - b.sortY) : (a.ord - b.ord);
+    });
+
+    for (var ri = 0; ri < renderItems.length; ri++) {
+        renderItems[ri].draw();
+    }
+
+    // 7. Overhead Pass: Tree Canopies (Y-sorted), Rock Health Bars, Blacksmith Banner, Drops & Chips!
+    visibleTrees.sort(function(a, b) { return a.y - b.y; });
+    for (var ti = 0; ti < visibleTrees.length; ti++) {
+        visibleTrees[ti].drawCanopyOnly();
+    }
+    for (var rk = 0; rk < visibleRocks.length; rk++) {
+        var rNode = visibleRocks[rk];
+        var rShake = rNode.shake > 0 ? Math.sin(rNode.shake * 2.8) * rNode.shake * 0.5 : 0;
+        rNode.drawHealthBar(rNode.x - cam.x + rShake, rNode.y - cam.y + rNode.size * 0.95, rNode.size * 1.8);
+    }
+
+    drawBlacksmithStatusBanner();
+    _updateAndDrawDropsAndChips();
+
+    if (typeof frameCount === "number") {
+        _lastUnifiedWorldSortFrame = frameCount;
+    }
+}
+
+// High-level Adventure Scene Y-Sorted Renderer for game.js:
+// Sorts ALL visible rocks, trees, village walls/buildings/landmarks together with
+// ALL visible NPCs, remote players, and the local player in ONE unified painter's pass!
+function drawAdventureWorldSorted(npcsArr, remotePlayersArr, localPlayer) {
+    var entities = [];
+
+    if (Array.isArray(npcsArr)) {
+        for (var i = 0; i < npcsArr.length; i++) {
+            var n = npcsArr[i];
+            if (!n || typeof n.draw !== "function") continue;
+            var nSize = n.size || 24;
+            var nsx = n.x - cam.x;
+            var nsy = n.y - cam.y;
+            if (nsx < -nSize - 120 || nsy < -nSize - 120 || nsx > canvas.width + nSize + 120 || nsy > canvas.height + nSize + 120) {
+                continue;
+            }
+            (function(npcObj) {
+                entities.push({
+                    sortY: npcObj.y,
+                    draw: function() { npcObj.draw(); }
+                });
+            })(n);
+        }
+    }
+
+    if (Array.isArray(remotePlayersArr)) {
+        for (var r = 0; r < remotePlayersArr.length; r++) {
+            var rp = remotePlayersArr[r];
+            if (!rp || typeof rp.draw !== "function") continue;
+            var rsx = rp.x - cam.x;
+            var rsy = rp.y - cam.y;
+            if (rsx < -260 || rsy < -260 || rsx > canvas.width + 260 || rsy > canvas.height + 260) {
+                continue;
+            }
+            (function(rpObj) {
+                entities.push({
+                    sortY: rpObj.y,
+                    draw: function() { rpObj.draw(); }
+                });
+            })(rp);
+        }
+    }
+
+    if (localPlayer) {
+        entities.push({
+            sortY: localPlayer.y,
+            draw: function() { _drawLocalPlayerWorldSprite(localPlayer); }
+        });
+    }
+
+    drawWorldWithDepth(entities);
+}
+
+// Split Depth Helpers (Fallback / Classic Two-Pass Pipeline)
+function drawWorldBehindEntities(refY) {
+    var splitY = (typeof refY === "number") ? refY : ((typeof player !== "undefined" && player) ? player.y : Infinity);
+    drawVillageBase(splitY);
+
+    var behindNodes = [];
+    for (var i = 0; i < worldNodes.length; i++) {
+        var nd = worldNodes[i];
+        nd.updateVisual();
+        if (typeof player !== "undefined" && player) nd.collidePlayer(player);
+        if (nd.isVisible() && nd.y <= splitY) {
+            behindNodes.push(nd);
+        }
+    }
+    behindNodes.sort(function(a, b) { return a.y - b.y; });
+    for (var j = 0; j < behindNodes.length; j++) {
+        behindNodes[j].drawBase(splitY);
+    }
+}
+
+function drawWorldInFrontOfEntities(refY) {
+    // Skip duplicate rendering if drawWorldWithDepth / drawAdventureWorldSorted already ran this frame
+    if (typeof frameCount === "number" && _lastUnifiedWorldSortFrame === frameCount) {
+        return;
+    }
+
+    var splitY = (typeof refY === "number") ? refY : ((typeof player !== "undefined" && player) ? player.y : Infinity);
+
+    // 1. Collect all foreground obstacles (y > player.y): village walls, buildings, landmarks, rocks, tree trunks
+    var fgList = [];
+    for (var wi = 0; wi < VILLAGE_WALLS.length; wi++) {
+        var w = VILLAGE_WALLS[wi];
+        if (getWallSortY(w) > splitY) {
+            fgList.push({ sortY: getWallSortY(w), ord: wi, kind: "wall", obj: w });
+        }
+    }
+    for (var bi = 0; bi < VILLAGE_BUILDINGS.length; bi++) {
+        var b = VILLAGE_BUILDINGS[bi];
+        if (getBuildingSortY(b) > splitY) {
+            fgList.push({ sortY: getBuildingSortY(b), ord: 100 + bi, kind: "bldg", obj: b });
+        }
+    }
+    for (var li = 0; li < VILLAGE_LANDMARKS.length; li++) {
+        var lm = VILLAGE_LANDMARKS[li];
+        if (lm.sortY > splitY) {
+            fgList.push({ sortY: lm.sortY, ord: 200 + li, kind: "lm", obj: lm });
+        }
+    }
+    if (-225 > splitY) {
+        fgList.push({ sortY: -225, ord: 300, kind: "anvil", obj: null });
+    }
+
+    var visibleTrees = [];
+    var visibleRocks = [];
+    for (var ni = 0; ni < worldNodes.length; ni++) {
+        var nd = worldNodes[ni];
+        if (!nd.isVisible()) continue;
+        if (nd.category === "tree") {
+            visibleTrees.push(nd);
+            if (nd.y > splitY) {
+                fgList.push({ sortY: nd.y, ord: 400 + ni, kind: "trunk", obj: nd });
+            }
+        } else {
+            visibleRocks.push(nd);
+            if (nd.y > splitY) {
+                fgList.push({ sortY: nd.y, ord: 400 + ni, kind: "rock", obj: nd });
+            }
+        }
+    }
+
+    fgList.sort(function(a, b) {
+        return a.sortY !== b.sortY ? (a.sortY - b.sortY) : (a.ord - b.ord);
+    });
+
+    for (var fi = 0; fi < fgList.length; fi++) {
+        var it = fgList[fi];
+        if (it.kind === "wall") {
+            drawVillageWallSegment(it.obj, it.obj.alpha);
+        } else if (it.kind === "bldg") {
+            drawVillageBuildingShape(it.obj, it.obj.alpha);
+        } else if (it.kind === "lm") {
+            drawVillageLandmarkShape(it.obj, it.obj.alpha);
+        } else if (it.kind === "anvil") {
+            drawBlacksmithAnvilOnly();
+        } else if (it.kind === "trunk") {
+            it.obj.drawTrunk(it.obj.trunkAlpha);
+        } else if (it.kind === "rock") {
+            var rPal = NODE_PALETTES[it.obj.kind] || NODE_PALETTES["Stone Rock"];
+            var rShk = it.obj.shake > 0 ? Math.sin(it.obj.shake * 2.8) * it.obj.shake * 0.5 : 0;
+            it.obj.drawRockOrOre(it.obj.x - cam.x + rShk, it.obj.y - cam.y, it.obj.size, rPal, it.obj.alpha);
+        }
+    }
+
+    // 2. Overhead Tree Canopies (Y-sorted) + Rock Health Bars + Blacksmith Status Banner
+    visibleTrees.sort(function(a, b) { return a.y - b.y; });
+    for (var ti = 0; ti < visibleTrees.length; ti++) {
+        visibleTrees[ti].drawCanopyOnly();
+    }
+    for (var ri = 0; ri < visibleRocks.length; ri++) {
+        var rk = visibleRocks[ri];
+        var rkShk = rk.shake > 0 ? Math.sin(rk.shake * 2.8) * rk.shake * 0.5 : 0;
+        rk.drawHealthBar(rk.x - cam.x + rkShk, rk.y - cam.y + rk.size * 0.95, rk.size * 1.8);
+    }
+
+    drawBlacksmithStatusBanner();
+
+    // 3. Bouncy Dropped Items & Chip Particles
+    _updateAndDrawDropsAndChips();
+}
+
+// Unified Base Pass (BEFORE NPCs & Players — backwards-compatible fallback!)
+function drawWorldBase() {
+    drawWorldBehindEntities();
+}
+
+// Unified Foreground Pass (AFTER Players, BEFORE HUD — backwards-compatible fallback!)
+function drawWorldForeground() {
+    drawWorldInFrontOfEntities();
 }

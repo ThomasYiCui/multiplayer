@@ -7,14 +7,18 @@
 var damageNumbers = [];
 var slashTrails = [];
 var deathBursts = [];
+var burnSparks = [];
+var lifestealOrbs = [];
 
 // Internal private state & helpers
 var _combatVfx = (function () {
-    var MASTER_VOL = 0.36;
+    var MASTER_VOL = 0.52;
     var MAX_DAMAGE_NUMBERS = 60;
     var MAX_SLASH_TRAILS = 36;
     var MAX_DEATH_BURSTS = 160;
     var MAX_DEATH_RINGS = 20;
+    var MAX_BURN_SPARKS = 90;
+    var MAX_LIFESTEAL_ORBS = 40;
 
     var audioCtx = null;
     var masterGain = null;
@@ -116,15 +120,43 @@ var _combatVfx = (function () {
         return null;
     }
 
+    function isVfxEnabled() {
+        if (typeof gameSettings !== "undefined" && gameSettings && gameSettings.vfxEnabled === false) {
+            return false;
+        }
+        return true;
+    }
+
+    function isSfxAllowed(isMuted) {
+        if (isMuted) return false;
+        if (typeof gameSettings !== "undefined" && gameSettings) {
+            if (gameSettings.sfxEnabled === false) return false;
+            if (typeof gameSettings.volume === "number" && isFinite(gameSettings.volume) && gameSettings.volume <= 0.001) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function getEffectiveMasterVol(isMuted) {
+        if (!isSfxAllowed(isMuted)) return 0;
+        var vol = 0.7;
+        if (typeof gameSettings !== "undefined" && gameSettings && typeof gameSettings.volume === "number" && isFinite(gameSettings.volume)) {
+            vol = clamp(gameSettings.volume, 0, 1);
+        }
+        return MASTER_VOL * vol;
+    }
+
     function ensureAudio(isMuted) {
-        if (isMuted) return null;
+        if (!isSfxAllowed(isMuted)) return null;
         try {
+            var effVol = getEffectiveMasterVol(isMuted);
             if (!audioCtx) {
                 var Ctor = getAudioCtor();
                 if (!Ctor) return null;
                 audioCtx = new Ctor();
                 masterGain = audioCtx.createGain();
-                masterGain.gain.value = isMuted ? 0 : MASTER_VOL;
+                masterGain.gain.value = effVol;
                 masterGain.connect(audioCtx.destination);
             }
             if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
@@ -132,7 +164,7 @@ var _combatVfx = (function () {
                 if (p && typeof p.catch === "function") p.catch(function () {});
             }
             if (masterGain) {
-                masterGain.gain.value = isMuted ? 0 : MASTER_VOL;
+                masterGain.gain.value = effVol;
             }
             return audioCtx;
         } catch (e) {
@@ -143,7 +175,7 @@ var _combatVfx = (function () {
     function syncMasterMute(isMuted) {
         if (masterGain) {
             try {
-                masterGain.gain.value = isMuted ? 0 : MASTER_VOL;
+                masterGain.gain.value = getEffectiveMasterVol(isMuted);
             } catch (e) {}
         }
     }
@@ -428,11 +460,102 @@ var _combatVfx = (function () {
         if (typeof c.restore === "function") c.restore();
     }
 
+    function drawBurnSpark(c, sp, camX, camY, viewW, viewH) {
+        var sx = sp.x - camX;
+        var sy = sp.y - camY;
+        if (viewW > 0 && (sx < -30 || sx > viewW + 30 || sy < -30 || sy > viewH + 30)) {
+            return;
+        }
+        var frac = clamp(sp.life / sp.maxLife, 0, 1);
+        var sz = Math.max(2.5, sp.size * (0.45 + 0.55 * frac));
+        var alpha = clamp(frac / 0.35, 0, 1);
+
+        if (typeof c.save === "function") c.save();
+        // Soft warm glow halo
+        c.fillStyle = "rgba(255, 130, 32, " + (alpha * 0.34) + ")";
+        c.fillRect(sx - sz * 0.9, sy - sz * 0.9, sz * 1.8, sz * 1.8);
+        // Crisp Adventure Game 1.0 black border + fiery square
+        c.fillStyle = "rgba(0, 0, 0, " + (alpha * 0.88) + ")";
+        c.fillRect(sx - sz / 2 - 1.5, sy - sz / 2 - 1.5, sz + 3, sz + 3);
+        c.fillStyle = "rgba(" + sp.color[0] + ", " + sp.color[1] + ", " + sp.color[2] + ", " + alpha + ")";
+        c.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
+        // Bright yellow-white hot core
+        if (sz > 4) {
+            c.fillStyle = "rgba(255, 244, 165, " + (alpha * 0.9) + ")";
+            c.fillRect(sx - sz * 0.24, sy - sz * 0.24, sz * 0.48, sz * 0.48);
+        }
+        if (typeof c.restore === "function") c.restore();
+    }
+
+    function evalOrbPoint(orb, t) {
+        var u = 1 - t;
+        var tx = orb.toX;
+        var ty = orb.toY;
+        if (orb.trackPlayer && typeof player !== "undefined" && player && typeof player.x === "number") {
+            tx = player.x;
+            ty = player.y;
+        }
+        return {
+            x: u * u * orb.fromX + 2 * u * t * orb.ctrlX + t * t * tx,
+            y: u * u * orb.fromY + 2 * u * t * orb.ctrlY + t * t * ty
+        };
+    }
+
+    function drawLifestealOrb(c, orb, camX, camY, viewW, viewH) {
+        var t = clamp(1 - (orb.life / orb.maxLife), 0, 1);
+        var eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        var pt = evalOrbPoint(orb, eased);
+        var sx = pt.x - camX;
+        var sy = pt.y - camY;
+        if (viewW > 0 && (sx < -50 || sx > viewW + 50 || sy < -50 || sy > viewH + 50)) {
+            return;
+        }
+
+        var alpha = t > 0.85 ? clamp((1 - t) / 0.15, 0, 1) : 1;
+        var r = orb.radius * (0.75 + 0.35 * Math.sin(t * Math.PI));
+
+        if (typeof c.save === "function") c.save();
+        // Trailing crimson life-force droplets along curve
+        for (var tr = 3; tr >= 1; tr--) {
+            var tt = Math.max(0, eased - tr * 0.07);
+            var tp = evalOrbPoint(orb, tt);
+            var tsx = tp.x - camX;
+            var tsy = tp.y - camY;
+            var trRad = Math.max(1.8, r * (1 - tr * 0.22));
+            c.beginPath();
+            c.arc(tsx, tsy, trRad, 0, Math.PI * 2);
+            c.fillStyle = "rgba(225, 38, 72, " + (alpha * (0.48 - tr * 0.11)) + ")";
+            c.fill();
+        }
+        // Outer crimson halo
+        c.beginPath();
+        c.arc(sx, sy, r + 4, 0, Math.PI * 2);
+        c.fillStyle = "rgba(235, 42, 78, " + (alpha * 0.32) + ")";
+        c.fill();
+        // Crisp 2px black border + vivid crimson orb
+        c.beginPath();
+        c.arc(sx, sy, r + 2, 0, Math.PI * 2);
+        c.fillStyle = "rgba(0, 0, 0, " + (alpha * 0.9) + ")";
+        c.fill();
+        c.beginPath();
+        c.arc(sx, sy, r, 0, Math.PI * 2);
+        c.fillStyle = "rgba(235, 46, 82, " + alpha + ")";
+        c.fill();
+        // Glowing bright core
+        c.beginPath();
+        c.arc(sx - r * 0.22, sy - r * 0.22, r * 0.42, 0, Math.PI * 2);
+        c.fillStyle = "rgba(255, 195, 210, " + alpha + ")";
+        c.fill();
+        if (typeof c.restore === "function") c.restore();
+    }
+
     return {
         MAX_DAMAGE_NUMBERS: MAX_DAMAGE_NUMBERS,
         MAX_SLASH_TRAILS: MAX_SLASH_TRAILS,
         MAX_DEATH_BURSTS: MAX_DEATH_BURSTS,
         MAX_DEATH_RINGS: MAX_DEATH_RINGS,
+        MAX_BURN_SPARKS: MAX_BURN_SPARKS,
+        MAX_LIFESTEAL_ORBS: MAX_LIFESTEAL_ORBS,
         DAMAGE_KIND_STYLES: DAMAGE_KIND_STYLES,
         deathRings: deathRings,
         shake: shake,
@@ -442,6 +565,9 @@ var _combatVfx = (function () {
         parseRgb: parseRgb,
         safeGetStorage: safeGetStorage,
         safeSetStorage: safeSetStorage,
+        isVfxEnabled: isVfxEnabled,
+        isSfxAllowed: isSfxAllowed,
+        getEffectiveMasterVol: getEffectiveMasterVol,
         ensureAudio: ensureAudio,
         syncMasterMute: syncMasterMute,
         throttleOk: throttleOk,
@@ -451,7 +577,9 @@ var _combatVfx = (function () {
         drawSlashTrail: drawSlashTrail,
         drawDeathRing: drawDeathRing,
         drawDeathParticle: drawDeathParticle,
-        drawDamageNumber: drawDamageNumber
+        drawDamageNumber: drawDamageNumber,
+        drawBurnSpark: drawBurnSpark,
+        drawLifestealOrb: drawLifestealOrb
     };
 })();
 
@@ -461,20 +589,36 @@ var _combatVfx = (function () {
 
 var GameSFX = {
     muted: (function () {
+        if (typeof gameSettings !== "undefined" && gameSettings && typeof gameSettings.sfxEnabled === "boolean") {
+            return !gameSettings.sfxEnabled;
+        }
         var saved = _combatVfx.safeGetStorage("sfxMuted");
         return saved === "true" || saved === "1";
     })(),
 
+    syncSettings: function () {
+        if (typeof gameSettings !== "undefined" && gameSettings && typeof gameSettings.sfxEnabled === "boolean") {
+            this.muted = !gameSettings.sfxEnabled;
+        }
+        _combatVfx.syncMasterMute(this.muted);
+    },
+
     toggleMute: function () {
         this.muted = !this.muted;
         _combatVfx.safeSetStorage("sfxMuted", this.muted ? "true" : "false");
+        if (typeof gameSettings !== "undefined" && gameSettings) {
+            gameSettings.sfxEnabled = !this.muted;
+            if (typeof saveGameSettings === "function") {
+                saveGameSettings();
+            }
+        }
         _combatVfx.syncMasterMute(this.muted);
         return this.muted;
     },
 
     // Crisp punchy sword hit (deeper punch + bright harmonic ping on crit!)
     playSwordHit: function (isCrit) {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk(isCrit ? "critHit" : "swordHit", 26)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -550,7 +694,7 @@ var GameSFX = {
 
     // Crisp electric crackle sweep
     playLightning: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("lightning", 45)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -600,7 +744,7 @@ var GameSFX = {
 
     // Wooden thud
     playChop: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("chop", 32)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -631,7 +775,7 @@ var GameSFX = {
 
     // Metallic rock / ore clink
     playMine: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("mine", 32)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -670,7 +814,7 @@ var GameSFX = {
 
     // Bubbly upward glug
     playPotion: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("potion", 60)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -698,7 +842,7 @@ var GameSFX = {
 
     // Soft filtered air whoosh
     playDodge: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("dodge", 60)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -728,7 +872,7 @@ var GameSFX = {
 
     // Warm rising harmonic chord
     playHeal: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("heal", 80)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -753,7 +897,7 @@ var GameSFX = {
 
     // Uplifting 3-note retro arpeggio
     playLevelUp: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("levelUp", 120)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -798,7 +942,7 @@ var GameSFX = {
 
     // Low tense pulse
     playBossWarn: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("bossWarn", 150)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -849,7 +993,7 @@ var GameSFX = {
 
     // Deep impact rumble
     playBossBoom: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("bossBoom", 100)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -890,7 +1034,7 @@ var GameSFX = {
 
     // Light coin / gem clink
     playGem: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("gem", 28)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -926,7 +1070,7 @@ var GameSFX = {
 
     // Bright 4-note fanfare
     playAchievement: function () {
-        if (this.muted) return;
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
         if (!_combatVfx.throttleOk("achievement", 150)) return;
         var ac = _combatVfx.ensureAudio(this.muted);
         if (!ac) return;
@@ -974,6 +1118,234 @@ var GameSFX = {
                 duration: 0.38,
                 attack: 0.012,
                 gain: 0.12
+            });
+        } catch (e) {}
+    },
+
+    // Warm bright double marimba/coin chime (replaces old buy.mp3)
+    playPurchase: function () {
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
+        if (!_combatVfx.throttleOk("purchase", 45)) return;
+        var ac = _combatVfx.ensureAudio(this.muted);
+        if (!ac) return;
+        try {
+            var t = ac.currentTime;
+            // First warm marimba note (E5)
+            _combatVfx.playTone(ac, {
+                type: "sine",
+                startFreq: 659.25,
+                startTime: t,
+                duration: 0.14,
+                attack: 0.003,
+                gain: 0.28
+            });
+            _combatVfx.playTone(ac, {
+                type: "triangle",
+                startFreq: 1318.5,
+                startTime: t,
+                duration: 0.065,
+                attack: 0.002,
+                filterType: "lowpass",
+                filterFreq: 2600,
+                gain: 0.10
+            });
+            // Second bright coin chime note (B5 + subtle fifth shimmer)
+            _combatVfx.playTone(ac, {
+                type: "sine",
+                startFreq: 987.77,
+                startTime: t + 0.068,
+                duration: 0.24,
+                attack: 0.003,
+                gain: 0.30
+            });
+            _combatVfx.playTone(ac, {
+                type: "triangle",
+                startFreq: 1975.53,
+                startTime: t + 0.070,
+                duration: 0.14,
+                attack: 0.002,
+                filterType: "lowpass",
+                filterFreq: 3400,
+                gain: 0.09
+            });
+        } catch (e) {}
+    },
+
+    // Rising sparkling harmonic chime for upgrades / learning skills / forging
+    playUpgrade: function () {
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
+        if (!_combatVfx.throttleOk("upgrade", 70)) return;
+        var ac = _combatVfx.ensureAudio(this.muted);
+        if (!ac) return;
+        try {
+            var t = ac.currentTime;
+            var notes = [
+                { off: 0.000, freq: 523.25, dur: 0.18, g: 0.22 },
+                { off: 0.058, freq: 659.25, dur: 0.20, g: 0.23 },
+                { off: 0.116, freq: 783.99, dur: 0.22, g: 0.24 },
+                { off: 0.174, freq: 1046.50, dur: 0.34, g: 0.26 },
+                { off: 0.230, freq: 1318.51, dur: 0.38, g: 0.19 }
+            ];
+            for (var i = 0; i < notes.length; i++) {
+                var n = notes[i];
+                _combatVfx.playTone(ac, {
+                    type: "sine",
+                    startFreq: n.freq,
+                    startTime: t + n.off,
+                    duration: n.dur,
+                    attack: 0.006,
+                    gain: n.g
+                });
+                _combatVfx.playTone(ac, {
+                    type: "triangle",
+                    startFreq: n.freq * 2,
+                    startTime: t + n.off,
+                    duration: n.dur * 0.6,
+                    attack: 0.004,
+                    filterType: "lowpass",
+                    filterFreq: 3200,
+                    gain: n.g * 0.26
+                });
+            }
+        } catch (e) {}
+    },
+
+    // Solid metallic thump for Guardian shield bash / block
+    playShieldBash: function () {
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
+        if (!_combatVfx.throttleOk("shieldBash", 40)) return;
+        var ac = _combatVfx.ensureAudio(this.muted);
+        if (!ac) return;
+        try {
+            var t = ac.currentTime;
+            var v = _combatVfx.rand(0.94, 1.06);
+            // Deep solid body thump
+            _combatVfx.playTone(ac, {
+                type: "sine",
+                startFreq: 155 * v,
+                endFreq: 46,
+                startTime: t,
+                duration: 0.15,
+                attack: 0.003,
+                gain: 0.50
+            });
+            // Metallic rim resonance
+            _combatVfx.playTone(ac, {
+                type: "triangle",
+                startFreq: 520 * v,
+                endFreq: 390 * v,
+                startTime: t,
+                duration: 0.14,
+                attack: 0.002,
+                filterType: "bandpass",
+                filterFreq: 780,
+                filterQ: 2.2,
+                gain: 0.32
+            });
+            _combatVfx.playTone(ac, {
+                type: "sine",
+                startFreq: 960 * v,
+                endFreq: 880 * v,
+                startTime: t + 0.004,
+                duration: 0.11,
+                attack: 0.002,
+                gain: 0.16
+            });
+            // Crisp impact crunch
+            _combatVfx.playNoise(ac, {
+                filterType: "bandpass",
+                filterFreq: 980 * v,
+                filterEndFreq: 340,
+                filterQ: 1.4,
+                startTime: t,
+                duration: 0.065,
+                gain: 0.32
+            });
+        } catch (e) {}
+    },
+
+    // Crisp elastic bowstring twang + arrow zip
+    playBowShot: function () {
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
+        if (!_combatVfx.throttleOk("bowShot", 35)) return;
+        var ac = _combatVfx.ensureAudio(this.muted);
+        if (!ac) return;
+        try {
+            var t = ac.currentTime;
+            var v = _combatVfx.rand(0.95, 1.07);
+            // Elastic string pluck twang
+            _combatVfx.playTone(ac, {
+                type: "triangle",
+                startFreq: 245 * v,
+                endFreq: 138 * v,
+                startTime: t,
+                duration: 0.125,
+                attack: 0.002,
+                filterType: "bandpass",
+                filterFreq: 680,
+                filterQ: 2.0,
+                gain: 0.36
+            });
+            _combatVfx.playTone(ac, {
+                type: "sine",
+                startFreq: 490 * v,
+                endFreq: 280 * v,
+                startTime: t,
+                duration: 0.075,
+                attack: 0.002,
+                gain: 0.18
+            });
+            // Swift feathered arrow air zip
+            _combatVfx.playNoise(ac, {
+                filterType: "bandpass",
+                filterFreq: 2700 * v,
+                filterEndFreq: 950,
+                filterQ: 1.6,
+                startTime: t + 0.008,
+                duration: 0.09,
+                attack: 0.006,
+                gain: 0.24
+            });
+        } catch (e) {}
+    },
+
+    // Clean crystalline pew for Mage wand cast
+    playWandCast: function () {
+        if (!_combatVfx.isSfxAllowed(this.muted)) return;
+        if (!_combatVfx.throttleOk("wandCast", 35)) return;
+        var ac = _combatVfx.ensureAudio(this.muted);
+        if (!ac) return;
+        try {
+            var t = ac.currentTime;
+            var v = _combatVfx.rand(0.96, 1.07);
+            _combatVfx.playTone(ac, {
+                type: "sine",
+                startFreq: 1420 * v,
+                endFreq: 760 * v,
+                startTime: t,
+                duration: 0.12,
+                attack: 0.003,
+                gain: 0.26
+            });
+            _combatVfx.playTone(ac, {
+                type: "triangle",
+                startFreq: 2150 * v,
+                endFreq: 1480 * v,
+                startTime: t + 0.006,
+                duration: 0.11,
+                attack: 0.003,
+                filterType: "lowpass",
+                filterFreq: 3600,
+                gain: 0.14
+            });
+            _combatVfx.playTone(ac, {
+                type: "sine",
+                startFreq: 1860 * v,
+                endFreq: 2240 * v,
+                startTime: t + 0.025,
+                duration: 0.09,
+                attack: 0.004,
+                gain: 0.10
             });
         } catch (e) {}
     }
@@ -1041,6 +1413,7 @@ function spawnDamageNumber(worldX, worldY, amount, kind) {
 // ---------------------------------------------------------
 
 function spawnSlashTrail(worldX, worldY, angle, prevAngle, length, color) {
+    if (!_combatVfx.isVfxEnabled()) return;
     var curA = Number(angle) || 0;
     var prevA = (prevAngle !== undefined && prevAngle !== null && isFinite(Number(prevAngle)))
         ? Number(prevAngle)
@@ -1087,6 +1460,7 @@ function spawnSlashTrail(worldX, worldY, angle, prevAngle, length, color) {
 // ---------------------------------------------------------
 
 function spawnEnemyDeathBurst(worldX, worldY, color, size) {
+    if (!_combatVfx.isVfxEnabled()) return;
     var wx = Number(worldX) || 0;
     var wy = Number(worldY) || 0;
     var baseCol = _combatVfx.parseRgb(color, [225, 72, 72]);
@@ -1205,6 +1579,299 @@ function getScreenShakeOffset() {
 }
 
 // ---------------------------------------------------------
+// 5B. IMBUE STATUS VFX (BURN SPARKS, LIFESTEAL ORBS & AURAS)
+// ---------------------------------------------------------
+
+function spawnBurnSpark(worldX, worldY) {
+    if (!_combatVfx.isVfxEnabled()) return;
+    var wx = Number(worldX) || 0;
+    var wy = Number(worldY) || 0;
+    var count = Math.random() < 0.45 ? 2 : 1;
+    var palette = [
+        [255, 118, 28],
+        [255, 168, 36],
+        [242, 76, 24]
+    ];
+    for (var i = 0; i < count; i++) {
+        while (burnSparks.length >= _combatVfx.MAX_BURN_SPARKS) {
+            burnSparks.shift();
+        }
+        var maxLife = Math.round(_combatVfx.rand(22, 34));
+        burnSparks.push({
+            x: wx + _combatVfx.rand(-12, 12),
+            y: wy + _combatVfx.rand(-10, 6),
+            vx: _combatVfx.rand(-0.55, 0.55),
+            vy: _combatVfx.rand(-1.85, -0.95),
+            wobbleSeed: _combatVfx.rand(0, Math.PI * 2),
+            size: _combatVfx.rand(5.5, 9.0),
+            color: palette[Math.floor(Math.random() * palette.length)],
+            life: maxLife,
+            maxLife: maxLife
+        });
+    }
+}
+
+function spawnLifestealOrb(fromX, fromY, toX, toY) {
+    if (!_combatVfx.isVfxEnabled()) return;
+    var fx = Number(fromX) || 0;
+    var fy = Number(fromY) || 0;
+    var tx = Number(toX) || 0;
+    var ty = Number(toY) || 0;
+
+    while (lifestealOrbs.length >= _combatVfx.MAX_LIFESTEAL_ORBS) {
+        lifestealOrbs.shift();
+    }
+
+    var dx = tx - fx;
+    var dy = ty - fy;
+    var len = Math.hypot(dx, dy) || 1;
+    var nx = -dy / len;
+    var ny = dx / len;
+    var side = Math.random() < 0.5 ? -1 : 1;
+    var bend = Math.min(110, Math.max(36, len * 0.42)) * side;
+    var trackP = (typeof player !== "undefined" && player && typeof player.x === "number" &&
+                  Math.hypot(tx - player.x, ty - player.y) < 48);
+
+    var maxLife = Math.round(_combatVfx.rand(22, 29));
+    lifestealOrbs.push({
+        fromX: fx,
+        fromY: fy,
+        toX: tx,
+        toY: ty,
+        ctrlX: (fx + tx) * 0.5 + nx * bend,
+        ctrlY: (fy + ty) * 0.5 + ny * bend,
+        trackPlayer: trackP,
+        radius: _combatVfx.rand(5.0, 6.8),
+        life: maxLife,
+        maxLife: maxLife
+    });
+}
+
+function drawPlayerImbueAura(px, py, pr, playerObj) {
+    if (!_combatVfx.isVfxEnabled()) return;
+    if (typeof ctx === "undefined" || !ctx || !playerObj) return;
+
+    var camX = (typeof cam !== "undefined" && cam && typeof cam.x === "number") ? cam.x : 0;
+    var camY = (typeof cam !== "undefined" && cam && typeof cam.y === "number") ? cam.y : 0;
+    var sx = (Number(px) || 0) - camX;
+    var sy = (Number(py) || 0) - camY;
+    var ang = Number(pr) || 0;
+    var now = Date.now();
+    var t = now * 0.005;
+
+    // Inspect armor imbues, artifact & tank rage
+    var hasWarden = false;
+    var hasThorns = false;
+    var hasManaShield = false;
+    var armorSlots = playerObj.armorSlots;
+    if (armorSlots && typeof armorSlots === "object") {
+        var aKeys = ["helmet", "chestplate", "leggings"];
+        for (var i = 0; i < aKeys.length; i++) {
+            var pc = armorSlots[aKeys[i]];
+            if (!pc || !pc.rune) continue;
+            if (pc.rune === "Warden Rune") hasWarden = true;
+            if (pc.rune === "Thorns Rune") hasThorns = true;
+        }
+        var art = armorSlots.artifact;
+        var artId = (art && typeof art === "object") ? art.id : art;
+        if (artId && String(artId).indexOf("Mana Shield") !== -1) {
+            hasManaShield = true;
+        }
+    }
+
+    var isRaging = Boolean(
+        (playerObj.rageUntil && playerObj.rageUntil > now) ||
+        playerObj.rageActive ||
+        playerObj.isRaging ||
+        (playerObj.rageTimer && playerObj.rageTimer > 0) ||
+        (playerObj.activeBuffs && playerObj.activeBuffs.rage && playerObj.activeBuffs.rage.expiresAt > now)
+    );
+
+    if (typeof ctx.save === "function") ctx.save();
+
+    // 1. Tank Rage — fiery red outer glow & rising flame embers
+    if (isRaging) {
+        var rPulse = 0.55 + Math.sin(t * 2.6) * 0.25;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 32 + Math.sin(t * 3) * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(235, 42, 32, " + (0.16 + rPulse * 0.14) + ")";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(255, 78, 42, " + (0.55 + rPulse * 0.32) + ")";
+        ctx.stroke();
+
+        // Flickering rage embers around player
+        for (var re = 0; re < 4; re++) {
+            var ra = t * 1.4 + (Math.PI * 2 * re) / 4;
+            var rx = sx + Math.cos(ra) * 25;
+            var ry = sy + Math.sin(ra) * 22 - ((now * 0.04 + re * 9) % 16);
+            ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+            ctx.fillRect(rx - 3.5, ry - 3.5, 7, 7);
+            ctx.fillStyle = re % 2 === 0 ? "rgba(255, 92, 36, 0.92)" : "rgba(255, 210, 62, 0.92)";
+            ctx.fillRect(rx - 2.2, ry - 2.2, 4.4, 4.4);
+        }
+    }
+
+    // 2. Warden Armor Rune — gentle Warden blue protective ring
+    if (hasWarden) {
+        var wPulse = 0.45 + Math.sin(t * 1.3) * 0.2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 27, 0, Math.PI * 2);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "rgba(95, 168, 248, " + wPulse + ")";
+        ctx.stroke();
+    }
+
+    // 3. Mana Shield Ring Artifact — crisp cyan mana barrier ring with rotating arcs
+    if (hasManaShield) {
+        var mPulse = 0.55 + Math.sin(t * 1.8) * 0.2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 30, 0, Math.PI * 2);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "rgba(68, 228, 255, " + (mPulse * 0.65) + ")";
+        ctx.stroke();
+        // Rotating bright cyan arc accents
+        for (var ma = 0; ma < 2; ma++) {
+            var a0 = t * 0.9 + ma * Math.PI;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 30, a0, a0 + 0.75);
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = "rgba(185, 250, 255, " + (0.65 + mPulse * 0.25) + ")";
+            ctx.stroke();
+        }
+    }
+
+    // 4. Thorns Armor Rune — crisp purple spikes around player rim
+    if (hasThorns) {
+        var spikeCount = 6;
+        for (var sk = 0; sk < spikeCount; sk++) {
+            var sa = t * 0.55 + (Math.PI * 2 * sk) / spikeCount;
+            var baseR = 23;
+            var tipR = 31;
+            var bx1 = sx + Math.cos(sa - 0.14) * baseR;
+            var by1 = sy + Math.sin(sa - 0.14) * baseR;
+            var bx2 = sx + Math.cos(sa + 0.14) * baseR;
+            var by2 = sy + Math.sin(sa + 0.14) * baseR;
+            var tx = sx + Math.cos(sa) * tipR;
+            var ty = sy + Math.sin(sa) * tipR;
+            ctx.beginPath();
+            ctx.moveTo(bx1, by1);
+            ctx.lineTo(tx, ty);
+            ctx.lineTo(bx2, by2);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(186, 98, 238, 0.88)";
+            ctx.fill();
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
+            ctx.stroke();
+        }
+    }
+
+    // 5. Held Weapon / Tool Imbue Effects along angle `pr`
+    var heldObj = (playerObj.hotbarSlots && typeof playerObj.selectedInventory === "number")
+        ? playerObj.hotbarSlots[playerObj.selectedInventory]
+        : null;
+    var heldRune = heldObj && heldObj.rune ? heldObj.rune : null;
+
+    if (heldRune) {
+        var reach = 74;
+        if (heldObj && heldObj.id && typeof SWORD_STATS !== "undefined" && SWORD_STATS[heldObj.id] && SWORD_STATS[heldObj.id].len) {
+            reach = Math.min(130, SWORD_STATS[heldObj.id].len * 0.85);
+        }
+        var cosA = Math.cos(ang);
+        var sinA = Math.sin(ang);
+        var perpX = -sinA;
+        var perpY = cosA;
+
+        if (heldRune === "Flame Rune") {
+            // Flickering flame embers along blade
+            for (var fi = 0; fi < 4; fi++) {
+                var frac = 0.42 + ((fi * 0.19 + (now * 0.0007)) % 0.62);
+                var wobble = Math.sin(t * 3.1 + fi * 2.1) * 5;
+                var fx = sx + cosA * (reach * frac) + perpX * wobble;
+                var fy = sy + sinA * (reach * frac) + perpY * wobble - ((now * 0.03 + fi * 5) % 8);
+                var fSz = 4.5 + Math.sin(t * 4 + fi) * 1.4;
+                ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+                ctx.fillRect(fx - fSz / 2 - 1.2, fy - fSz / 2 - 1.2, fSz + 2.4, fSz + 2.4);
+                ctx.fillStyle = fi % 2 === 0 ? "rgba(255, 126, 32, 0.92)" : "rgba(255, 224, 68, 0.92)";
+                ctx.fillRect(fx - fSz / 2, fy - fSz / 2, fSz, fSz);
+            }
+        } else if (heldRune === "Lightning Rune") {
+            // Crackling jagged electric sparks along weapon
+            var step = Math.floor(now / 70);
+            ctx.beginPath();
+            var segs = 4;
+            for (var li = 0; li <= segs; li++) {
+                var lf = 0.38 + (li / segs) * 0.64;
+                var jSeed = Math.sin(step * 12.9898 + li * 78.233) * 43758.5453;
+                var jitter = (li === 0 || li === segs) ? 0 : (((jSeed - Math.floor(jSeed)) * 2 - 1) * 9);
+                var lx = sx + cosA * (reach * lf) + perpX * jitter;
+                var ly = sy + sinA * (reach * lf) + perpY * jitter;
+                if (li === 0) ctx.moveTo(lx, ly);
+                else ctx.lineTo(lx, ly);
+            }
+            ctx.lineWidth = 3.2;
+            ctx.strokeStyle = "rgba(255, 232, 62, 0.85)";
+            ctx.stroke();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = "rgba(255, 255, 240, 0.95)";
+            ctx.stroke();
+        } else if (heldRune === "Lifesteal Rune") {
+            // Crimson shimmer droplets orbiting weapon edge
+            for (var vi = 0; vi < 3; vi++) {
+                var vf = 0.48 + vi * 0.22;
+                var sideOff = Math.sin(t * 2.4 + vi * 2.2) * 7.5;
+                var vx = sx + cosA * (reach * vf) + perpX * sideOff;
+                var vy = sy + sinA * (reach * vf) + perpY * sideOff;
+                ctx.beginPath();
+                ctx.arc(vx, vy, 4.2, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(vx, vy, 2.8, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(235, 48, 86, 0.92)";
+                ctx.fill();
+            }
+        } else if (heldRune === "Harvest Rune") {
+            // Golden shimmer diamond sparkles on tool
+            for (var hi = 0; hi < 3; hi++) {
+                var hf = 0.56 + hi * 0.18;
+                var hOff = Math.cos(t * 2.2 + hi * 2.5) * 6.5;
+                var hx = sx + cosA * (reach * hf) + perpX * hOff;
+                var hy = sy + sinA * (reach * hf) + perpY * hOff;
+                var hs = 3.2 + Math.sin(t * 3.5 + hi) * 1.4;
+                ctx.beginPath();
+                ctx.moveTo(hx, hy - hs);
+                ctx.lineTo(hx + hs, hy);
+                ctx.lineTo(hx, hy + hs);
+                ctx.lineTo(hx - hs, hy);
+                ctx.closePath();
+                ctx.fillStyle = "rgba(255, 214, 72, 0.92)";
+                ctx.fill();
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+                ctx.stroke();
+            }
+        } else if (heldRune === "Luck Rune") {
+            // Subtle emerald shimmer sparkle
+            var glx = sx + cosA * (reach * 0.78) + perpX * Math.sin(t * 2) * 5;
+            var gly = sy + sinA * (reach * 0.78) + perpY * Math.sin(t * 2) * 5;
+            var gs = 3.5 + Math.sin(t * 3) * 1.2;
+            ctx.beginPath();
+            ctx.moveTo(glx, gly - gs);
+            ctx.lineTo(glx + gs, gly);
+            ctx.lineTo(glx, gly + gs);
+            ctx.lineTo(glx - gs, gly);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(76, 238, 174, 0.92)";
+            ctx.fill();
+        }
+    }
+
+    if (typeof ctx.restore === "function") ctx.restore();
+}
+
+// ---------------------------------------------------------
 // 6. UNIFIED UPDATE & DRAW ENTRY POINT
 // ---------------------------------------------------------
 
@@ -1257,6 +1924,33 @@ function updateAndDrawCombatVfx() {
         }
     }
 
+    // 2b. Burn Sparks rising off burning enemies
+    for (var fi = burnSparks.length - 1; fi >= 0; fi--) {
+        var sp = burnSparks[fi];
+        if (hasCtx) {
+            _combatVfx.drawBurnSpark(ctx, sp, camX, camY, viewW, viewH);
+        }
+        sp.x += sp.vx + Math.sin(sp.wobbleSeed + (sp.maxLife - sp.life) * 0.35) * 0.38;
+        sp.y += sp.vy;
+        sp.vy *= 0.985;
+        sp.life -= 1;
+        if (sp.life <= 0) {
+            burnSparks.splice(fi, 1);
+        }
+    }
+
+    // 2c. Lifesteal Crimson Orbs curving into player
+    for (var oi = lifestealOrbs.length - 1; oi >= 0; oi--) {
+        var orb = lifestealOrbs[oi];
+        if (hasCtx) {
+            _combatVfx.drawLifestealOrb(ctx, orb, camX, camY, viewW, viewH);
+        }
+        orb.life -= 1;
+        if (orb.life <= 0) {
+            lifestealOrbs.splice(oi, 1);
+        }
+    }
+
     // 3. Floating Combat Numbers (always crisp on top)
     for (var di = damageNumbers.length - 1; di >= 0; di--) {
         var dn = damageNumbers[di];
@@ -1278,6 +1972,8 @@ function clearCombatVfx() {
     damageNumbers.length = 0;
     slashTrails.length = 0;
     deathBursts.length = 0;
+    burnSparks.length = 0;
+    lifestealOrbs.length = 0;
     _combatVfx.deathRings.length = 0;
     _combatVfx.shake.intensity = 0;
     _combatVfx.shake.durationMs = 0;
@@ -1289,9 +1985,14 @@ if (typeof window !== "undefined" && window && window !== (typeof globalThis !==
     window.damageNumbers = damageNumbers;
     window.slashTrails = slashTrails;
     window.deathBursts = deathBursts;
+    window.burnSparks = burnSparks;
+    window.lifestealOrbs = lifestealOrbs;
     window.spawnDamageNumber = spawnDamageNumber;
     window.spawnSlashTrail = spawnSlashTrail;
     window.spawnEnemyDeathBurst = spawnEnemyDeathBurst;
+    window.spawnBurnSpark = spawnBurnSpark;
+    window.spawnLifestealOrb = spawnLifestealOrb;
+    window.drawPlayerImbueAura = drawPlayerImbueAura;
     window.addScreenShake = addScreenShake;
     window.getScreenShakeOffset = getScreenShakeOffset;
     window.updateAndDrawCombatVfx = updateAndDrawCombatVfx;

@@ -34,6 +34,39 @@ function _lmPick(list) {
     return list[Math.floor(Math.random() * list.length)];
 }
 
+var LOOT_ARTIFACT_LIST = [
+    "Mana Shield Ring",
+    "Vampire Fang",
+    "Storm Core",
+    "Berserker Charm",
+    "Miner's Emblem",
+    "Shadow Cloak",
+    "Regen Totem"
+];
+
+var LOOT_ARTIFACT_COLORS = {
+    "Mana Shield Ring": [92, 188, 255],
+    "Vampire Fang":     [228, 52, 74],
+    "Storm Core":       [252, 224, 58],
+    "Berserker Charm":  [244, 108, 36],
+    "Miner's Emblem":   [236, 186, 56],
+    "Shadow Cloak":     [158, 92, 232],
+    "Regen Totem":      [74, 232, 134]
+};
+
+function _lmGetArtifactList() {
+    if (typeof ARTIFACT_ORDER !== "undefined" && Array.isArray(ARTIFACT_ORDER) && ARTIFACT_ORDER.length > 0) {
+        return ARTIFACT_ORDER;
+    }
+    return LOOT_ARTIFACT_LIST;
+}
+
+function _lmIsArtifact(itemName) {
+    if (!itemName) return false;
+    if (typeof ARTIFACT_DEFS !== "undefined" && ARTIFACT_DEFS && ARTIFACT_DEFS[itemName]) return true;
+    return LOOT_ARTIFACT_LIST.indexOf(itemName) !== -1;
+}
+
 function _lmGetRuneList() {
     if (typeof RUNE_ORDER !== "undefined" && Array.isArray(RUNE_ORDER) && RUNE_ORDER.length > 0) {
         return RUNE_ORDER;
@@ -104,10 +137,11 @@ function _installLootDropVisuals() {
 
     if (typeof origDraw === "function") {
         DroppedItem.prototype.draw = function() {
+            var isArtifact = _lmIsArtifact(this.itemName);
             var isRune = typeof RUNE_DEFS !== "undefined" && RUNE_DEFS && RUNE_DEFS[this.itemName];
             var isConsumable = typeof CONSUMABLE_ITEMS !== "undefined" && CONSUMABLE_ITEMS && CONSUMABLE_ITEMS[this.itemName];
 
-            if (!isRune && !isConsumable) {
+            if (!isArtifact && !isRune && !isConsumable) {
                 return origDraw.call(this);
             }
             if (typeof cam === "undefined" || !cam || typeof canvas === "undefined" || !canvas || typeof ctx === "undefined" || !ctx) {
@@ -125,6 +159,24 @@ function _installLootDropVisuals() {
 
             var bob = this.z <= 0.1 ? Math.sin(now * 0.008 + this.x) * 2.5 : 0;
             var drawY = sy - this.z - bob;
+
+            if (isArtifact) {
+                var aDef = (typeof ARTIFACT_DEFS !== "undefined" && ARTIFACT_DEFS) ? ARTIFACT_DEFS[this.itemName] : null;
+                var aCol = (aDef && aDef.color) || LOOT_ARTIFACT_COLORS[this.itemName] || [255, 212, 68];
+                var aPulse = 0.28 + 0.14 * Math.sin(now * 0.011 + this.x);
+                fill(255, 218, 72, aPulse);
+                ellipse(sx, drawY, 18, 18, 0);
+                // Crisp golden ring / relic emblem with 3px black border
+                fill(0, 0, 0);
+                ellipse(sx, drawY, 11.5, 11.5, 0);
+                fill(245, 198, 48);
+                ellipse(sx, drawY, 8.5, 8.5, 0);
+                fill(0, 0, 0);
+                ellipse(sx, drawY, 5.2, 5.2, 0);
+                fill(aCol[0], aCol[1], aCol[2]);
+                ellipse(sx, drawY, 3.6, 3.6, 0);
+                return;
+            }
 
             if (isRune) {
                 var rd = RUNE_DEFS[this.itemName];
@@ -376,14 +428,12 @@ function drawCornerMinimap() {
     textAlign("center");
     text("N", cx, my + 12, 10);
 
-    // Subtle hover prompt inside bottom of minimap
-    if (isHover) {
-        fill(0, 0, 0, 0.65);
-        rect(mx, my + size - 18, size, 18);
-        fill(255, 245, 160);
-        textAlign("center");
-        text("Open Map", cx, my + size - 5, 11);
-    }
+    // Crisp persistent "MAP [Tab]" footer strip so players know clicking opens the full Map
+    fill(0, 0, 0, isHover ? 0.78 : 0.60);
+    rect(mx, my + size - 16, size, 16);
+    fill(isHover ? 255 : 238, isHover ? 242 : 244, isHover ? 140 : 252);
+    textAlign("center");
+    text("MAP [Tab]", cx, my + size - 4, 10);
 
     if (typeof ctx.restore === "function") ctx.restore();
 
@@ -425,8 +475,24 @@ function _deliverLootDrop(worldX, worldY, itemId, qty, outList) {
 
     if (outList) outList.push({ id: itemId, qty: qty });
 
-    // Clean visual burst & pop-up only for rare Enchant Runes (no common-drop spam)
-    if (typeof RUNE_DEFS !== "undefined" && RUNE_DEFS && RUNE_DEFS[itemId]) {
+    // Clean visual burst & pop-up only for rare Enchant Runes & Artifacts (no common-drop spam)
+    if (_lmIsArtifact(itemId)) {
+        var aCol = (typeof ARTIFACT_DEFS !== "undefined" && ARTIFACT_DEFS && ARTIFACT_DEFS[itemId] && ARTIFACT_DEFS[itemId].color)
+            || LOOT_ARTIFACT_COLORS[itemId]
+            || [255, 212, 68];
+        if (typeof spawnChipBurst === "function") {
+            spawnChipBurst(worldX, worldY, aCol, 14, 6);
+        }
+        if (
+            typeof popUps !== "undefined" && Array.isArray(popUps) &&
+            typeof popUp === "function" && typeof cam !== "undefined" && cam &&
+            typeof canvas !== "undefined" && canvas
+        ) {
+            var asx = _lmConstrain(worldX - cam.x, 140, Math.max(140, canvas.width - 140));
+            var asy = _lmConstrain(worldY - cam.y - 36, 70, Math.max(70, canvas.height - 80));
+            popUps.push(new popUp("ARTIFACT: " + itemId + "!", asx, asy, 24, 190));
+        }
+    } else if (typeof RUNE_DEFS !== "undefined" && RUNE_DEFS && RUNE_DEFS[itemId]) {
         var rCol = RUNE_DEFS[itemId].color || [120, 235, 255];
         if (typeof spawnChipBurst === "function") {
             spawnChipBurst(worldX, worldY, rCol, 10, 5);
@@ -454,10 +520,11 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
     var drops = [];
     var luckMult = _lmGetLuckMultiplier();
     var runeList = _lmGetRuneList();
+    var artifactList = _lmGetArtifactList();
     var x = typeof worldX === "number" ? worldX : 0;
     var y = typeof worldY === "number" ? worldY : 0;
 
-    // --- DUNGEON BOSSES: 100% Guaranteed Rune + Biome Ore x4 + Specialty Potion ---
+    // --- DUNGEON BOSSES: 100% Guaranteed Rune + Biome Ore x4 + Specialty Potion + 45% Artifact ---
     if (
         npcType === "Dungeon Goblin Boss" ||
         npcType === "Dungeon Yeti Boss" ||
@@ -482,6 +549,11 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
         _deliverLootDrop(x, y, bossOre, bossOreQty, drops);
         _deliverLootDrop(x, y, _lmPick(bossPotions), 1, drops);
 
+        // 45% Artifact / Ring drop chance from Dungeon Bosses
+        if (_lmRollChance(0.45, luckMult)) {
+            _deliverLootDrop(x, y, _lmPick(artifactList), 1, drops);
+        }
+
         // Bonus extra rune chance when wearing Luck Runes
         if (luckMult > 1 && Math.random() < (luckMult - 1) * 0.4) {
             _deliverLootDrop(x, y, _lmPick(runeList), 1, drops);
@@ -489,7 +561,7 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
         return drops;
     }
 
-    // --- FIELD BOSSES: 55% Rune + Biome Ore x3 + Health Potion ---
+    // --- FIELD BOSSES: 55% Rune + Biome Ore x3 + Health Potion + 25% Artifact ---
     if (_lmIsFieldBoss(npcType)) {
         var fbOre = npcType === "KingSlime Lv. 1" ? "Copper Ore" : "Iron Ore";
         if (_lmRollChance(0.55, luckMult)) {
@@ -498,6 +570,11 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
         var fbOreQty = Math.max(3, Math.round(3 * luckMult));
         _deliverLootDrop(x, y, fbOre, fbOreQty, drops);
         _deliverLootDrop(x, y, "Health Potion", 1, drops);
+
+        // 25% Artifact / Ring drop chance from Field Bosses
+        if (_lmRollChance(0.25, luckMult)) {
+            _deliverLootDrop(x, y, _lmPick(artifactList), 1, drops);
+        }
         return drops;
     }
 
@@ -512,17 +589,23 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
             var wQty = luckMult >= 1.5 ? 2 : 1;
             _deliverLootDrop(x, y, wolfOre, wQty, drops);
         }
+        if (npcType === "Alpha Wolf" && _lmRollChance(0.06, luckMult)) {
+            _deliverLootDrop(x, y, _lmPick(artifactList), 1, drops);
+        }
         return drops;
     }
 
     // --- GOBLINS / ARCHERS / SHAMAN / RAIDER / ORC / ROCK PERSON ---
-    if (npcType === "Goblin Shaman") {
+    if (npcType === "Goblin Shaman" || npcType === "Dungeon Goblin Shaman") {
         if (_lmRollChance(0.35, luckMult)) {
             var shamanPick = _lmPick(["Mana Potion", "Regen Potion", "Mana Potion", "Iron Ore", "Coal"]);
             _deliverLootDrop(x, y, shamanPick, 1, drops);
         }
         if (_lmRollChance(0.12, luckMult)) {
             _deliverLootDrop(x, y, _lmPick(runeList), 1, drops);
+        }
+        if (_lmRollChance(0.06, luckMult)) {
+            _deliverLootDrop(x, y, _lmPick(artifactList), 1, drops);
         }
         return drops;
     }
@@ -531,8 +614,11 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
         npcType === "Goblin" ||
         npcType === "Dungeon Goblin" ||
         npcType === "Goblin Archer" ||
+        npcType === "Dungeon Goblin Archer" ||
         npcType === "Raider" ||
+        npcType === "Dungeon Raider" ||
         npcType === "Orc" ||
+        npcType === "Dungeon Orc" ||
         npcType === "Rock Person Lv. 1" ||
         npcType === "Rock Person"
     ) {
@@ -564,11 +650,17 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
         if (npcType === "Frost Mage" && _lmRollChance(0.15, luckMult)) {
             _deliverLootDrop(x, y, _lmPick(runeList), 1, drops);
         }
+        if (npcType === "Frost Mage" && _lmRollChance(0.06, luckMult)) {
+            _deliverLootDrop(x, y, _lmPick(artifactList), 1, drops);
+        }
         return drops;
     }
 
-    // --- ELF ENEMIES (Elf, Elf Warrior, Elf Mystic) ---
+    // --- ELF FOREST ENEMIES (Forest Beetle, Treant, Forest Druid, Elf, Elf Warrior, Elf Mystic) ---
     if (
+        npcType === "Forest Beetle" ||
+        npcType === "Treant" ||
+        npcType === "Forest Druid" ||
         npcType === "Elf" ||
         npcType === "Dungeon Elf" ||
         npcType === "Elf Warrior" ||
@@ -576,12 +668,17 @@ function spawnEnemyLootDrop(worldX, worldY, npcType, team) {
         npcType === "Elf Mystic"
     ) {
         if (_lmRollChance(0.40, luckMult)) {
-            var elfItem = _lmPick(["Mythril Ore", "Regen Potion"]);
-            var eQty = elfItem === "Mythril Ore" && luckMult >= 1.5 ? 2 : 1;
+            var elfItem = npcType === "Treant"
+                ? _lmPick(["Mythril Ore", "Wood", "Regen Potion", "Ironhide Potion"])
+                : _lmPick(["Mythril Ore", "Regen Potion", "Swift Potion"]);
+            var eQty = (elfItem === "Mythril Ore" || elfItem === "Wood") && luckMult >= 1.5 ? 2 : 1;
             _deliverLootDrop(x, y, elfItem, eQty, drops);
         }
-        if (npcType === "Elf Mystic" && _lmRollChance(0.18, luckMult)) {
+        if ((npcType === "Elf Mystic" || npcType === "Forest Druid" || npcType === "Treant") && _lmRollChance(0.18, luckMult)) {
             _deliverLootDrop(x, y, _lmPick(runeList), 1, drops);
+        }
+        if ((npcType === "Elf Mystic" || npcType === "Treant" || npcType === "Forest Druid") && _lmRollChance(0.06, luckMult)) {
+            _deliverLootDrop(x, y, _lmPick(artifactList), 1, drops);
         }
         return drops;
     }

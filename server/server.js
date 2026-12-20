@@ -30,51 +30,58 @@ const OVERWORLD_WALLS = BASE_WALLS.concat(POI_WALLS || []);
 
 const NPC_DEFS = {
     // Tier 1: Plains
-    'Guard':                  { hp: 140,   dmgWay: 'hit',   dmg: 18,  size: 16, reload: 28,  spd: 1.5, range: 500,  atkRange: 72,  exp: 0,    weight: 0.95, knockBack: 2,  gems: 0,    blockChance: 0,  aiStyle: 'strafe_melee', weapon: 'Long Sword' },
-    'Slime Lv. 1':            { hp: 45,    dmgWay: 'hit',   dmg: 8,   size: 16, reload: 55,  spd: 4.6, range: 500,  atkRange: 48,  exp: 25,   weight: 0.95, jumpCool: 100, jumpReset: 160, knockBack: 3,  gems: 18,   blockChance: 0,  aiStyle: 'slime' },
-    'Slime Lv. 2':            { hp: 160,   dmgWay: 'hit',   dmg: 24,  size: 24, reload: 35,  spd: 7.5, range: 900,  atkRange: 76,  exp: 45,   weight: 0.94, jumpCool: 85,  jumpReset: 150, knockBack: 5,  gems: 35,   blockChance: 1,  aiStyle: 'slime' },
-    'Slime Lv. 3':            { hp: 500,   dmgWay: 'hit',   dmg: 60,  size: 24, reload: 30,  spd: 8.2, range: 950,  atkRange: 80,  exp: 90,   weight: 0.94, jumpCool: 80,  jumpReset: 145, knockBack: 6,  gems: 75,   blockChance: 2,  aiStyle: 'slime' },
-    'Slime Lv. 4':            { hp: 1400,  dmgWay: 'hit',   dmg: 135, size: 28, reload: 28,  spd: 8.6, range: 1000, atkRange: 96,  exp: 220,  weight: 0.94, jumpCool: 75,  jumpReset: 110, knockBack: 6,  gems: 180,  blockChance: 2,  aiStyle: 'slime' },
-    'Slime Lv. 5':            { hp: 3800,  dmgWay: 'hit',   dmg: 300, size: 52, reload: 28,  spd: 10.2,range: 1050, atkRange: 145, exp: 520,  weight: 0.94, jumpCool: 90,  jumpReset: 155, knockBack: 8,  gems: 450,  blockChance: 3,  aiStyle: 'slime' },
-    'KingSlime Lv. 1':        { hp: 380,   dmgWay: 'hit',   dmg: 24,  size: 36, reload: 45,  spd: 10.5,range: 1100, atkRange: 96,  exp: 160,  weight: 0.93, jumpCool: 90,  jumpReset: 210, knockBack: 9,  gems: 180,  blockChance: 3,  aiStyle: 'slime' },
-    'Wolf':                   { hp: 75,    dmgWay: 'hit',   dmg: 14,  size: 17, reload: 42,  spd: 2.75,range: 780,  atkRange: 48,  exp: 34,   weight: 0.94, knockBack: 4,  gems: 26,   blockChance: 3,  aiStyle: 'pack_hunter' },
-    'Alpha Wolf':             { hp: 240,   dmgWay: 'hit',   dmg: 26,  size: 24, reload: 38,  spd: 2.95,range: 880,  atkRange: 62,  exp: 95,   weight: 0.93, knockBack: 7,  gems: 85,   blockChance: 6,  aiStyle: 'pack_hunter' },
+    'Guard':                  { hp: 450,     dmgWay: 'hit',   dmg: 28,             size: 16, reload: 28,  spd: 1.5,  range: 280, atkRange: 72,  exp: 0,      weight: 0.95, knockBack: 2,  gems: 0,     blockChance: 0,  aiStyle: 'strafe_melee', weapon: 'Long Sword' },
+    'Slime Lv. 1':            { hp: 120,     dmgWay: 'hit',   dmg: 14,             size: 16, reload: 55,  spd: 4.6,  range: 220, atkRange: 48,  exp: 28,     weight: 0.95, jumpCool: 100, jumpReset: 160, knockBack: 3,  gems: 12,    blockChance: 0,  aiStyle: 'slime' },
+    'Slime Lv. 2':            { hp: 380,     dmgWay: 'hit',   dmg: 34,             size: 24, reload: 35,  spd: 7.5,  range: 250, atkRange: 76,  exp: 55,     weight: 0.94, jumpCool: 85,  jumpReset: 150, knockBack: 5,  gems: 24,    blockChance: 1,  aiStyle: 'slime' },
+    'Slime Lv. 3':            { hp: 950,     dmgWay: 'hit',   dmg: 75,             size: 24, reload: 30,  spd: 8.2,  range: 260, atkRange: 80,  exp: 110,    weight: 0.94, jumpCool: 80,  jumpReset: 145, knockBack: 6,  gems: 55,    blockChance: 2,  aiStyle: 'slime' },
+    'Slime Lv. 4':            { hp: 6500,    dmgWay: 'hit',   dmg: 260,            size: 28, reload: 28,  spd: 8.6,  range: 280, atkRange: 96,  exp: 420,    weight: 0.94, jumpCool: 75,  jumpReset: 110, knockBack: 6,  gems: 190,   blockChance: 2,  aiStyle: 'slime' },
+    'Slime Lv. 5':            { hp: 45000,   dmgWay: 'hit',   dmg: 1100,           size: 52, reload: 28,  spd: 10.2, range: 300, atkRange: 145, exp: 1600,   weight: 0.94, jumpCool: 90,  jumpReset: 155, knockBack: 8,  gems: 700,   blockChance: 3,  aiStyle: 'slime' },
+    'Wolf':                   { hp: 280,     dmgWay: 'hit',   dmg: 26,             size: 17, reload: 42,  spd: 2.75, range: 260, atkRange: 48,  exp: 42,     weight: 0.94, knockBack: 4,  gems: 20,    blockChance: 3,  aiStyle: 'pack_hunter' },
+    'Alpha Wolf':             { hp: 850,     dmgWay: 'hit',   dmg: 58,             size: 24, reload: 38,  spd: 2.95, range: 290, atkRange: 62,  exp: 130,    weight: 0.93, knockBack: 7,  gems: 65,    blockChance: 6,  aiStyle: 'pack_hunter' },
+    'KingSlime Lv. 1':        { hp: 1000,    dmgWay: 'hit',   dmg: 65,             size: 36, reload: 45,  spd: 10.5, range: 300, atkRange: 96,  exp: 190,    weight: 0.93, jumpCool: 90,  jumpReset: 210, knockBack: 9,  gems: 120,   blockChance: 3,  aiStyle: 'slime' },
 
     // Tier 2: Desert, Camps & Desert Dungeon
-    'Goblin':                 { hp: 160,   dmgWay: 'hit',   dmg: 22,  size: 20, reload: 42,  spd: 2.1, range: 760,  atkRange: 84,  exp: 55,   weight: 0.96, knockBack: 5,  gems: 45,   blockChance: 8,  aiStyle: 'strafe_melee', weapon: 'Iron Sword' },
-    'Goblin Archer':          { hp: 140,   dmgWay: 'shoot', dmg: 'goblin arrow', size: 19, reload: 92, spd: 1.9, range: 1050, atkRange: 300, exp: 60, weight: 0.95, knockBack: 4, gems: 52, blockChance: 5, accuracy: 0.08, aiStyle: 'archer' },
-    'Goblin Shaman':          { hp: 170,   dmgWay: 'shoot', dmg: 'shaman bolt',  size: 20, reload: 98, spd: 1.65,range: 1050, atkRange: 320, exp: 78, weight: 0.95, knockBack: 4, gems: 68, blockChance: 6, accuracy: 0.06, aiStyle: 'healer_caster', healAmt: 75, healCool: 260 },
-    'Raider':                 { hp: 290,   dmgWay: 'hit',   dmg: 32,  size: 22, reload: 44,  spd: 2.35,range: 860,  atkRange: 96,  exp: 100,  weight: 0.95, knockBack: 7,  gems: 90,   blockChance: 12, aiStyle: 'strafe_melee', weapon: 'Steel Greatsword' },
-    'Orc':                    { hp: 320,   dmgWay: 'hit',   dmg: 36,  size: 25, reload: 50,  spd: 2.35,range: 700,  atkRange: 102, exp: 95,   weight: 0.96, knockBack: 8,  gems: 85,   blockChance: 12, aiStyle: 'strafe_melee', weapon: 'Penatrator' },
-    'Rock Person Lv. 1':      { hp: 480,   dmgWay: 'hit',   dmg: 44,  size: 30, reload: 65,  spd: 1.7, range: 850,  atkRange: 88,  exp: 140,  weight: 0.92, knockBack: 10, gems: 120,  blockChance: 15, aiStyle: 'bruiser' },
-    'GoblinBoss':             { hp: 1200,  dmgWay: 'hit',   dmg: 55,  size: 38, reload: 55,  spd: 2.5, range: 850,  atkRange: 112, exp: 420,  weight: 0.94, knockBack: 11, gems: 520,  blockChance: 18, aiStyle: 'strafe_melee', weapon: 'Dagmor' },
-    'Rock Giant Lv. 1':       { hp: 1600,  dmgWay: 'hit',   dmg: 68,  size: 54, reload: 85,  spd: 1.9, range: 950,  atkRange: 125, exp: 580,  weight: 0.90, knockBack: 14, gems: 720,  blockChance: 22, aiStyle: 'bruiser' },
-    'Dungeon Goblin':         { hp: 240,   dmgWay: 'hit',   dmg: 30,  size: 20, reload: 42,  spd: 1.95,range: 780,  atkRange: 84,  exp: 80,   weight: 0.96, knockBack: 6,  gems: 65,   blockChance: 10, aiStyle: 'strafe_melee', weapon: 'Iron Sword' },
-    'Dungeon Goblin Boss':    { hp: 2200,  dmgWay: 'hit',   dmg: 65,  size: 46, reload: 52,  spd: 2.2, range: 1100, atkRange: 105, exp: 750,  weight: 0.94, knockBack: 12, gems: 900,  blockChance: 20, aiStyle: 'boss' },
+    'Goblin':                 { hp: 1400,    dmgWay: 'hit',   dmg: 95,             size: 20, reload: 42,  spd: 2.1,  range: 280, atkRange: 84,  exp: 150,    weight: 0.96, knockBack: 5,  gems: 55,    blockChance: 8,  aiStyle: 'strafe_melee', weapon: 'Iron Sword' },
+    'Goblin Archer':          { hp: 1200,    dmgWay: 'shoot', dmg: 'goblin arrow', size: 19, reload: 92,  spd: 1.9,  range: 340, atkRange: 300, exp: 165,    weight: 0.95, knockBack: 4,  gems: 62,    blockChance: 5,  accuracy: 0.08, aiStyle: 'archer' },
+    'Goblin Shaman':          { hp: 1600,    dmgWay: 'shoot', dmg: 'shaman bolt',  size: 20, reload: 98,  spd: 1.65, range: 340, atkRange: 320, exp: 195,    weight: 0.95, knockBack: 4,  gems: 78,    blockChance: 6,  accuracy: 0.06, aiStyle: 'healer_caster', healAmt: 420, healCool: 260 },
+    'Raider':                 { hp: 2800,    dmgWay: 'hit',   dmg: 165,            size: 22, reload: 44,  spd: 2.35, range: 300, atkRange: 96,  exp: 260,    weight: 0.95, knockBack: 7,  gems: 110,   blockChance: 12, aiStyle: 'strafe_melee', weapon: 'Steel Greatsword' },
+    'Orc':                    { hp: 4500,    dmgWay: 'hit',   dmg: 235,            size: 25, reload: 50,  spd: 2.35, range: 300, atkRange: 102, exp: 360,    weight: 0.96, knockBack: 8,  gems: 155,   blockChance: 12, aiStyle: 'strafe_melee', weapon: 'Penatrator' },
+    'Rock Person Lv. 1':      { hp: 8000,    dmgWay: 'hit',   dmg: 340,            size: 30, reload: 65,  spd: 1.7,  range: 310, atkRange: 88,  exp: 520,    weight: 0.92, knockBack: 10, gems: 220,   blockChance: 15, aiStyle: 'golem' },
+    'GoblinBoss':             { hp: 18000,   dmgWay: 'hit',   dmg: 540,            size: 38, reload: 55,  spd: 2.5,  range: 360, atkRange: 112, exp: 1400,   weight: 0.94, knockBack: 11, gems: 650,   blockChance: 18, aiStyle: 'strafe_melee', weapon: 'Dagmor' },
+    'Rock Giant Lv. 1':       { hp: 28000,   dmgWay: 'hit',   dmg: 760,            size: 54, reload: 85,  spd: 1.9,  range: 360, atkRange: 125, exp: 2100,   weight: 0.90, knockBack: 14, gems: 950,   blockChance: 22, aiStyle: 'golem' },
+    'Dungeon Goblin':         { hp: 6500,    dmgWay: 'hit',   dmg: 320,            size: 20, reload: 42,  spd: 1.95, range: 360, atkRange: 84,  exp: 450,    weight: 0.96, knockBack: 6,  gems: 160,   blockChance: 10, aiStyle: 'strafe_melee', weapon: 'Iron Sword' },
+    'Dungeon Goblin Archer':  { hp: 5800,    dmgWay: 'shoot', dmg: 'goblin arrow', size: 19, reload: 90,  spd: 1.9,  range: 420, atkRange: 300, exp: 460,    weight: 0.95, knockBack: 4,  gems: 170,   blockChance: 6,  accuracy: 0.07, aiStyle: 'archer' },
+    'Dungeon Goblin Shaman':  { hp: 7200,    dmgWay: 'shoot', dmg: 'shaman bolt',  size: 20, reload: 96,  spd: 1.65, range: 420, atkRange: 320, exp: 520,    weight: 0.95, knockBack: 4,  gems: 200,   blockChance: 8,  accuracy: 0.06, aiStyle: 'healer_caster', healAmt: 1800, healCool: 260 },
+    'Dungeon Raider':         { hp: 11500,   dmgWay: 'hit',   dmg: 440,            size: 22, reload: 44,  spd: 2.35, range: 380, atkRange: 96,  exp: 680,    weight: 0.95, knockBack: 7,  gems: 240,   blockChance: 12, aiStyle: 'strafe_melee', weapon: 'Steel Greatsword' },
+    'Dungeon Orc':            { hp: 15000,   dmgWay: 'hit',   dmg: 520,            size: 25, reload: 50,  spd: 2.35, range: 380, atkRange: 102, exp: 820,    weight: 0.96, knockBack: 8,  gems: 290,   blockChance: 14, aiStyle: 'strafe_melee', weapon: 'Penatrator' },
+    'Dungeon Goblin Boss':    { hp: 48000,   dmgWay: 'hit',   dmg: 880,            size: 46, reload: 52,  spd: 2.2,  range: 520, atkRange: 105, exp: 4500,   weight: 0.94, knockBack: 12, gems: 2200,  blockChance: 20, aiStyle: 'boss' },
 
     // Tier 3: Snow & Snow Cavern
-    'ghost':                  { hp: 650,   dmgWay: 'hit',   dmg: 52,  size: 24, reload: 32,  spd: 2.9, range: 850,  atkRange: 56,  exp: 185,  weight: 0.96, knockBack: 5,  gems: 160,  blockChance: 8,  aiStyle: 'pack_hunter' },
-    'Frost Wolf':             { hp: 480,   dmgWay: 'hit',   dmg: 52,  size: 22, reload: 38,  spd: 3.1, range: 960,  atkRange: 58,  exp: 165,  weight: 0.93, knockBack: 7,  gems: 150,  blockChance: 6,  aiStyle: 'pack_hunter' },
-    'Frost Mage':             { hp: 640,   dmgWay: 'shoot', dmg: 'frost bolt', size: 23, reload: 94, spd: 1.7, range: 1200, atkRange: 340, exp: 235, weight: 0.94, knockBack: 6, gems: 215, blockChance: 8, accuracy: 0.06, aiStyle: 'healer_caster', healAmt: 240, healCool: 260 },
-    'Snowman':                { hp: 580,   dmgWay: 'shoot', dmg: 'snowball',  size: 22, reload: 82,  spd: 1.4, range: 1200, atkRange: 280, exp: 195,  weight: 0.95, knockBack: 7,  gems: 175,  blockChance: 5,  accuracy: 0.09, aiStyle: 'archer' },
-    'Yeti':                   { hp: 950,   dmgWay: 'hit',   dmg: 74,  size: 32, reload: 65,  spd: 1.8, range: 750,  atkRange: 78,  exp: 265,  weight: 0.94, knockBack: 9,  gems: 240,  blockChance: 12, aiStyle: 'bruiser' },
-    'Dungeon Snowman':        { hp: 720,   dmgWay: 'shoot', dmg: 'snowball2', size: 24, reload: 74,  spd: 1.4, range: 1300, atkRange: 280, exp: 230,  weight: 0.95, knockBack: 8,  gems: 210,  blockChance: 8,  accuracy: 0.08, aiStyle: 'archer' },
-    'Dungeon Yeti':           { hp: 1100,  dmgWay: 'hit',   dmg: 80,  size: 36, reload: 62,  spd: 1.9, range: 1200, atkRange: 84,  exp: 290,  weight: 0.94, knockBack: 10, gems: 265,  blockChance: 14, aiStyle: 'bruiser' },
-    'Dungeon Yeti Boss':      { hp: 6500,  dmgWay: 'hit',   dmg: 115, size: 62, reload: 65,  spd: 2.2, range: 1400, atkRange: 135, exp: 2200, weight: 0.90, knockBack: 15, gems: 2600, blockChance: 20, aiStyle: 'boss' },
+    'ghost':                  { hp: 52000,   dmgWay: 'hit',   dmg: 1100,           size: 24, reload: 32,  spd: 2.9,  range: 320, atkRange: 56,  exp: 1800,   weight: 0.96, knockBack: 5,  gems: 650,   blockChance: 8,  aiStyle: 'pack_hunter' },
+    'Frost Wolf':             { hp: 56000,   dmgWay: 'hit',   dmg: 1250,           size: 22, reload: 38,  spd: 3.1,  range: 320, atkRange: 58,  exp: 2000,   weight: 0.93, knockBack: 7,  gems: 720,   blockChance: 6,  aiStyle: 'pack_hunter' },
+    'Snowman':                { hp: 62000,   dmgWay: 'shoot', dmg: 'snowball',     size: 22, reload: 82,  spd: 1.4,  range: 380, atkRange: 280, exp: 2200,   weight: 0.95, knockBack: 7,  gems: 800,   blockChance: 5,  accuracy: 0.09, aiStyle: 'archer' },
+    'Frost Mage':             { hp: 70000,   dmgWay: 'shoot', dmg: 'frost bolt',   size: 23, reload: 94,  spd: 1.7,  range: 380, atkRange: 340, exp: 2600,   weight: 0.94, knockBack: 6,  gems: 960,   blockChance: 8,  accuracy: 0.06, aiStyle: 'healer_caster', healAmt: 16000, healCool: 260 },
+    'Yeti':                   { hp: 95000,   dmgWay: 'hit',   dmg: 1850,           size: 32, reload: 65,  spd: 1.8,  range: 330, atkRange: 78,  exp: 3200,   weight: 0.94, knockBack: 9,  gems: 1150,  blockChance: 12, aiStyle: 'yeti_smash' },
+    'Dungeon Snowman':        { hp: 78000,   dmgWay: 'shoot', dmg: 'snowball2',    size: 24, reload: 74,  spd: 1.4,  range: 480, atkRange: 280, exp: 2800,   weight: 0.95, knockBack: 8,  gems: 1050,  blockChance: 8,  accuracy: 0.08, aiStyle: 'archer' },
+    'Dungeon Yeti':           { hp: 115000,  dmgWay: 'hit',   dmg: 2100,           size: 36, reload: 62,  spd: 1.9,  range: 460, atkRange: 84,  exp: 3800,   weight: 0.94, knockBack: 10, gems: 1400,  blockChance: 14, aiStyle: 'yeti_smash' },
+    'Dungeon Yeti Boss':      { hp: 195000,  dmgWay: 'hit',   dmg: 3200,           size: 62, reload: 65,  spd: 2.2,  range: 600, atkRange: 135, exp: 14000,  weight: 0.90, knockBack: 15, gems: 6500,  blockChance: 20, aiStyle: 'boss' },
 
     // Tier 4: Elf Forest & Heart of the Tree
-    'Elf':                    { hp: 1600,  dmgWay: 'shoot', dmg: 'elf arrow', size: 24, reload: 84,  spd: 2.0, range: 1300, atkRange: 340, exp: 480,  weight: 0.93, knockBack: 8,  gems: 420,  blockChance: 6,  accuracy: 0.05, aiStyle: 'archer' },
-    'Elf Warrior':            { hp: 2400,  dmgWay: 'hit',   dmg: 145, size: 26, reload: 48,  spd: 2.3, range: 1200, atkRange: 108, exp: 640,  weight: 0.93, knockBack: 10, gems: 580,  blockChance: 14, aiStyle: 'strafe_melee', weapon: 'Mythril Katana' },
-    'Elf Mystic':             { hp: 1900,  dmgWay: 'shoot', dmg: 'spirit orb',size: 24, reload: 88,  spd: 1.95,range: 1300, atkRange: 360, exp: 580,  weight: 0.93, knockBack: 8,  gems: 520,  blockChance: 9,  accuracy: 0.05, aiStyle: 'healer_caster', healAmt: 620, healCool: 250 },
-    'Dungeon Elf':            { hp: 2000,  dmgWay: 'shoot', dmg: 'elf arrow', size: 26, reload: 84,  spd: 1.9, range: 1300, atkRange: 340, exp: 560,  weight: 0.93, knockBack: 8,  gems: 500,  blockChance: 8,  accuracy: 0.05, aiStyle: 'archer' },
-    'Dungeon Elf Warrior':    { hp: 2800,  dmgWay: 'hit',   dmg: 155, size: 28, reload: 48,  spd: 2.3, range: 1200, atkRange: 112, exp: 720,  weight: 0.93, knockBack: 11, gems: 650,  blockChance: 15, aiStyle: 'strafe_melee', weapon: 'Mythril Katana' },
-    'Dungeon Elf Boss':       { hp: 16000, dmgWay: 'hit',   dmg: 200, size: 60, reload: 58,  spd: 2.3, range: 1400, atkRange: 140, exp: 5200, weight: 0.86, knockBack: 14, gems: 6200, blockChance: 22, aiStyle: 'boss' },
+    'Forest Beetle':          { hp: 210000,  dmgWay: 'hit',   dmg: 3600,           size: 19, reload: 40,  spd: 2.9,  range: 310, atkRange: 52,  exp: 5200,   weight: 0.94, knockBack: 6,  gems: 1800,  blockChance: 8,  aiStyle: 'pack_hunter' },
+    'Treant':                 { hp: 340000,  dmgWay: 'hit',   dmg: 5200,           size: 38, reload: 72,  spd: 1.65, range: 320, atkRange: 105, exp: 7800,   weight: 0.90, knockBack: 12, gems: 2700,  blockChance: 16, aiStyle: 'golem' },
+    'Forest Druid':           { hp: 260000,  dmgWay: 'shoot', dmg: 'spirit orb',   size: 24, reload: 88,  spd: 1.9,  range: 380, atkRange: 360, exp: 6800,   weight: 0.93, knockBack: 8,  gems: 2400,  blockChance: 9,  accuracy: 0.05, aiStyle: 'healer_caster', healAmt: 65000, healCool: 250 },
+    'Elf':                    { hp: 240000,  dmgWay: 'shoot', dmg: 'elf arrow',    size: 24, reload: 84,  spd: 2.0,  range: 390, atkRange: 340, exp: 6200,   weight: 0.93, knockBack: 8,  gems: 2200,  blockChance: 6,  accuracy: 0.05, aiStyle: 'archer' },
+    'Elf Warrior':            { hp: 320000,  dmgWay: 'hit',   dmg: 5000,           size: 26, reload: 48,  spd: 2.3,  range: 350, atkRange: 108, exp: 7600,   weight: 0.93, knockBack: 10, gems: 2600,  blockChance: 14, aiStyle: 'strafe_melee', weapon: 'Mythril Katana' },
+    'Elf Mystic':             { hp: 280000,  dmgWay: 'shoot', dmg: 'spirit orb',   size: 24, reload: 88,  spd: 1.95, range: 390, atkRange: 360, exp: 7000,   weight: 0.93, knockBack: 8,  gems: 2500,  blockChance: 9,  accuracy: 0.05, aiStyle: 'healer_caster', healAmt: 72000, healCool: 250 },
+    'Dungeon Elf':            { hp: 290000,  dmgWay: 'shoot', dmg: 'elf arrow',    size: 26, reload: 84,  spd: 1.9,  range: 480, atkRange: 340, exp: 7200,   weight: 0.93, knockBack: 8,  gems: 2500,  blockChance: 8,  accuracy: 0.05, aiStyle: 'archer' },
+    'Dungeon Elf Warrior':    { hp: 390000,  dmgWay: 'hit',   dmg: 5800,           size: 28, reload: 48,  spd: 2.3,  range: 460, atkRange: 112, exp: 9000,   weight: 0.93, knockBack: 11, gems: 3100,  blockChance: 15, aiStyle: 'strafe_melee', weapon: 'Mythril Katana' },
+    'Dungeon Elf Boss':       { hp: 750000,  dmgWay: 'hit',   dmg: 8800,           size: 60, reload: 58,  spd: 2.3,  range: 600, atkRange: 140, exp: 42000,  weight: 0.86, knockBack: 14, gems: 18000, blockChance: 22, aiStyle: 'boss' },
 
     // Tier 5: Molten Lands & Volcanic Caldera
-    'Molten Monster':         { hp: 5200,  dmgWay: 'hit',   dmg: 240, size: 38, reload: 64,  spd: 2.4, range: 1200, atkRange: 104, exp: 1250, weight: 0.88, knockBack: 10, gems: 1150, blockChance: 22, aiStyle: 'bruiser' },
-    'Dungeon Molten Monster': { hp: 6200,  dmgWay: 'hit',   dmg: 270, size: 40, reload: 62,  spd: 2.4, range: 1300, atkRange: 112, exp: 1480, weight: 0.88, knockBack: 11, gems: 1350, blockChance: 24, aiStyle: 'bruiser' },
-    'Dungeon Molten Boss':    { hp: 38000, dmgWay: 'hit',   dmg: 340, size: 64, reload: 68,  spd: 2.4, range: 1500, atkRange: 148, exp: 12000,weight: 0.86, knockBack: 16, gems: 14000,blockChance: 26, aiStyle: 'boss' },
-    'Soldier':                { hp: 400,   dmgWay: 'shoot', dmg: 'arrow', size: 22, reload: 70, spd: 2.0, range: 600, atkRange: 260, exp: 0, weight: 0.95, knockBack: 5, gems: 0, blockChance: 15, aiStyle: 'archer' }
+    'Molten Monster':         { hp: 950000,  dmgWay: 'hit',   dmg: 13500,          size: 38, reload: 64,  spd: 2.4,  range: 360, atkRange: 104, exp: 20000,  weight: 0.88, knockBack: 10, gems: 7200,  blockChance: 22, aiStyle: 'yeti_smash' },
+    'Dungeon Molten Monster': { hp: 1250000, dmgWay: 'hit',   dmg: 16500,          size: 40, reload: 62,  spd: 2.4,  range: 460, atkRange: 112, exp: 26000,  weight: 0.88, knockBack: 11, gems: 9500,  blockChance: 24, aiStyle: 'yeti_smash' },
+    'Dungeon Molten Boss':    { hp: 2800000, dmgWay: 'hit',   dmg: 26000,          size: 64, reload: 68,  spd: 2.4,  range: 650, atkRange: 148, exp: 120000, weight: 0.86, knockBack: 16, gems: 52000, blockChance: 26, aiStyle: 'boss' },
+    'Soldier':                { hp: 800,     dmgWay: 'shoot', dmg: 'arrow',        size: 22, reload: 70,  spd: 2.0,  range: 320, atkRange: 260, exp: 0,      weight: 0.95, knockBack: 5,  gems: 0,     blockChance: 15, aiStyle: 'archer' }
 };
 
 const SLIME_TYPES = new Set([
@@ -82,40 +89,49 @@ const SLIME_TYPES = new Set([
 ]);
 
 const DUNGEON_REWARDS = {
-    'Desert Dungeon': { gems: 1500,  exp: 600,   exitX: -18550, exitY: 0 },
-    'Snow Dungeon':   { gems: 4500,  exp: 1800,  exitX: 16550,  exitY: 0 },
-    'Elf Dungeon':    { gems: 12000, exp: 4500,  exitX: 0,      exitY: -19550 },
-    'Molten Dungeon': { gems: 30000, exp: 12000, exitX: 0,      exitY: 17550 }
+    'Desert Dungeon': { gems: 4000,   exp: 5000,   exitX: -18550, exitY: 0 },
+    'Snow Dungeon':   { gems: 18000,  exp: 22000,  exitX: 16550,  exitY: 0 },
+    'Elf Dungeon':    { gems: 65000,  exp: 75000,  exitX: 0,      exitY: -19550 },
+    'Molten Dungeon': { gems: 180000, exp: 220000, exitX: 0,      exitY: 17550 }
 };
 
+const RESPAWN_COOLDOWN_MS = 24000;
+
 const OVERWORLD_SPAWNS = [
-    { type: 'Slime Lv. 1', cap: 10, minX: -2000, maxX: -400, minY: -750, maxY: 750, minUpgrades: 0 },
-    { type: 'Goblin', cap: 10, minX: -6300, maxX: -5400, minY: -1000, maxY: 1000, minUpgrades: 0 },
-    { type: 'ghost', cap: 5, minX: 3000, maxX: 9600, minY: -1500, maxY: 1500, minUpgrades: 0 },
-    { type: 'Rock Person Lv. 1', cap: 2, minX: -15500, maxX: -10600, minY: -1500, maxY: 1500, minUpgrades: 0 },
-    { type: 'Orc', cap: 6, minX: -10500, maxX: -7600, minY: -500, maxY: 500, minUpgrades: 0 },
-    { type: 'Yeti', cap: 5, minX: 2500, maxX: 15600, minY: -1500, maxY: 1500, minUpgrades: 0 },
-    { type: 'Snowman', cap: 7, minX: 2500, maxX: 15600, minY: -1500, maxY: 1500, minUpgrades: 0 },
-    { type: 'Elf', cap: 8, minX: -2000, maxX: 2000, minY: -11000, maxY: -10000, minUpgrades: 0 },
-    { type: 'Elf Warrior', cap: 7, minX: -2000, maxX: 2000, minY: -12000, maxY: -11000, minUpgrades: 0 },
-    { type: 'Molten Monster', cap: 16, minX: -2000, maxX: 2000, minY: 10000, maxY: 15000, minUpgrades: 0 },
-    { type: 'KingSlime Lv. 1', cap: 2, minX: -1500, maxX: -900, minY: -600, maxY: 600, minUpgrades: 5, boss: true },
-    { type: 'GoblinBoss', cap: 2, minX: -10350, maxX: -9550, minY: -100, maxY: 100, minUpgrades: 10, boss: true },
-    { type: 'Rock Giant Lv. 1', cap: 2, minX: -10950, maxX: -9050, minY: -100, maxY: 100, minUpgrades: 15, boss: true }
+    { id: 'ow_slimes',        type: 'Slime Lv. 1',       cap: 8,  minX: -2200,  maxX: -800,   minY: -800,   maxY: 800,    minUpgrades: 0 },
+    { id: 'ow_goblins',       type: 'Goblin',            cap: 9,  minX: -7800,  maxX: -5600,  minY: -1200,  maxY: 1200,   minUpgrades: 0 },
+    { id: 'ow_orcs',          type: 'Orc',               cap: 6,  minX: -11800, maxX: -8400,  minY: -900,   maxY: 900,    minUpgrades: 0 },
+    { id: 'ow_rock_people',   type: 'Rock Person Lv. 1', cap: 3,  minX: -16500, maxX: -11500, minY: -1600,  maxY: 1600,   minUpgrades: 0 },
+    { id: 'ow_ghosts',        type: 'ghost',             cap: 5,  minX: 3400,   maxX: 9600,   minY: -1500,  maxY: 1500,   minUpgrades: 0 },
+    { id: 'ow_yetis',         type: 'Yeti',              cap: 5,  minX: 4200,   maxX: 15600,  minY: -1600,  maxY: 1600,   minUpgrades: 0 },
+    { id: 'ow_snowmen',       type: 'Snowman',           cap: 7,  minX: 3600,   maxX: 15600,  minY: -1600,  maxY: 1600,   minUpgrades: 0 },
+    { id: 'ow_forest_beetle', type: 'Forest Beetle',     cap: 6,  minX: -3200,  maxX: 3600,   minY: -13000, maxY: -9600,  minUpgrades: 0 },
+    { id: 'ow_treants',       type: 'Treant',            cap: 4,  minX: -3000,  maxX: 3800,   minY: -16500, maxY: -11500, minUpgrades: 0 },
+    { id: 'ow_forest_druids', type: 'Forest Druid',      cap: 4,  minX: -2600,  maxX: 3400,   minY: -17500, maxY: -12000, minUpgrades: 0 },
+    { id: 'ow_elves',         type: 'Elf',               cap: 6,  minX: -2600,  maxX: 2800,   minY: -14500, maxY: -10200, minUpgrades: 0 },
+    { id: 'ow_elf_warriors',  type: 'Elf Warrior',       cap: 6,  minX: -2600,  maxX: 2800,   minY: -18000, maxY: -13500, minUpgrades: 0 },
+    { id: 'ow_molten',        type: 'Molten Monster',    cap: 14, minX: -2400,  maxX: 2400,   minY: 10000,  maxY: 15800,  minUpgrades: 0 },
+    { id: 'ow_king_slime',    type: 'KingSlime Lv. 1',   cap: 2,  minX: -1800,  maxX: -1100,  minY: -600,   maxY: 600,    minUpgrades: 5,  boss: true },
+    { id: 'ow_goblin_boss',   type: 'GoblinBoss',        cap: 2,  minX: -10500, maxX: -9400,  minY: -300,   maxY: 300,    minUpgrades: 10, boss: true },
+    { id: 'ow_rock_giant',    type: 'Rock Giant Lv. 1',  cap: 2,  minX: -14200, maxX: -11800, minY: -400,   maxY: 400,    minUpgrades: 15, boss: true }
 ];
 
 // =========================================================
 // SHARED WORLD STATE (SINGLE SERVER — NO LOBBIES)
 // =========================================================
 
-const players = new Map();       // clientId -> player snapshot
-const overworldNpcs = new Map(); // npcId -> npc state
-const worldNodes = new Map();    // nodeId -> resource node (trees, rocks, ores)
+const players = new Map();        // clientId -> player snapshot
+const overworldNpcs = new Map();  // npcId -> npc state
+const worldNodes = new Map();     // nodeId -> resource node (trees, rocks, ores)
+const groupRespawnAt = new Map(); // groupId -> timestamp (ms)
+const groupHadAlive = new Set();
+const spawnCooldownAt = new Map();// spawnKey -> timestamp (ms)
+const spawnHadAlive = new Set();
 const dungeons = {
-    'Desert Dungeon': { active: false, seed: 101, layoutObj: null, waveIndex: 0, npcs: new Map() },
-    'Snow Dungeon':   { active: false, seed: 202, layoutObj: null, waveIndex: 0, npcs: new Map() },
-    'Elf Dungeon':    { active: false, seed: 303, layoutObj: null, waveIndex: 0, npcs: new Map() },
-    'Molten Dungeon': { active: false, seed: 404, layoutObj: null, waveIndex: 0, npcs: new Map() }
+    'Desert Dungeon': { active: false, seed: 101, layoutObj: null, waveIndex: 0, bossRoomLocked: false, npcs: new Map() },
+    'Snow Dungeon':   { active: false, seed: 202, layoutObj: null, waveIndex: 0, bossRoomLocked: false, npcs: new Map() },
+    'Elf Dungeon':    { active: false, seed: 303, layoutObj: null, waveIndex: 0, bossRoomLocked: false, npcs: new Map() },
+    'Molten Dungeon': { active: false, seed: 404, layoutObj: null, waveIndex: 0, bossRoomLocked: false, npcs: new Map() }
 };
 
 function createSeededRng(seed) {
@@ -147,6 +163,7 @@ function generateServerWorldNodes() {
     let idNum = 1;
 
     function addRegion(count, minX, maxX, minY, maxY, spec) {
+        const minSpacing = spec.spacing || 165;
         let attempts = 0;
         let placed = 0;
         while (placed < count && attempts < count * 8) {
@@ -156,7 +173,7 @@ function generateServerWorldNodes() {
             if (isBlockedWorldSpawn(x, y)) continue;
             let overlap = false;
             for (let i = 0; i < placedList.length; i += 1) {
-                if (Math.hypot(x - placedList[i].x, y - placedList[i].y) < 165) {
+                if (Math.hypot(x - placedList[i].x, y - placedList[i].y) < minSpacing) {
                     overlap = true;
                     break;
                 }
@@ -201,16 +218,19 @@ function generateServerWorldNodes() {
     addRegion(20, 3000, 16000, -3000, 3000, { kind: 'Frost Rock', category: 'rock', size: 30, hp: 130, dropItem: 'Stone', dropQty: 4 });
     addRegion(26, 3200, 16000, -3000, 3000, { kind: 'Frostium Ore', category: 'ore', size: 30, hp: 200, dropItem: 'Frostium Ore', dropQty: 3 });
 
-    // Forest — Tall Elf Trees, Stone Rocks, Mythril Ore
-    addRegion(44, -3800, 5000, -18500, -9300, { kind: 'Elf Tree', category: 'tree', size: 30, hp: 130, dropItem: 'Wood', dropQty: 5 });
-    addRegion(18, -3500, 4500, -18500, -9500, { kind: 'Stone Rock', category: 'rock', size: 30, hp: 150, dropItem: 'Stone', dropQty: 4 });
-    addRegion(24, -3500, 4500, -18500, -9500, { kind: 'Mythril Ore', category: 'ore', size: 30, hp: 260, dropItem: 'Mythril Ore', dropQty: 3 });
+    // Elf Forest — Dense Ancient Canopy of Tall Elf Trees, Stone Rocks, Mythril Ore
+    addRegion(120, -4200, 6200, -19000, -9200, { kind: 'Elf Tree', category: 'tree', size: 31, hp: 130, dropItem: 'Wood', dropQty: 5, spacing: 130 });
+    addRegion(45, -3000, 3600, -18200, -9600, { kind: 'Elf Tree', category: 'tree', size: 33, hp: 145, dropItem: 'Wood', dropQty: 5, spacing: 120 });
+    addRegion(22, -3500, 4500, -18500, -9500, { kind: 'Stone Rock', category: 'rock', size: 30, hp: 150, dropItem: 'Stone', dropQty: 4 });
+    addRegion(28, -3500, 4500, -18500, -9500, { kind: 'Mythril Ore', category: 'ore', size: 30, hp: 260, dropItem: 'Mythril Ore', dropQty: 3 });
 
     // Molten — Charred Trees, Obsidian Rocks, Magma Ore
     addRegion(24, -3600, 4600, 9400, 17000, { kind: 'Charred Tree', category: 'tree', size: 27, hp: 150, dropItem: 'Wood', dropQty: 4 });
     addRegion(22, -3600, 4600, 9400, 17000, { kind: 'Obsidian Rock', category: 'rock', size: 32, hp: 220, dropItem: 'Stone', dropQty: 5 });
     addRegion(26, -3600, 4600, 9400, 17000, { kind: 'Magma Ore', category: 'ore', size: 32, hp: 320, dropItem: 'Magma Ore', dropQty: 3 });
 }
+
+const generateWorldNodes = generateServerWorldNodes;
 
 function serializeNode(n) {
     return {
@@ -260,11 +280,42 @@ function getNpcMapForScene(sceneName) {
     return null;
 }
 
+function isDungeonBossType(type) {
+    return type === 'Dungeon Goblin Boss' ||
+        type === 'Dungeon Yeti Boss' ||
+        type === 'Dungeon Elf Boss' ||
+        type === 'Dungeon Molten Boss';
+}
+
+function isInsideBossRoom(px, py, br, margin = 0) {
+    if (!br) return true;
+    return px >= br.x + margin &&
+        px <= br.x + br.w - margin &&
+        py >= br.y + margin &&
+        py <= br.y + br.h - margin;
+}
+
+function getEffectiveAggroRange(baseRange, p) {
+    const ad = (p && typeof p.aggroDelta === 'number' && Number.isFinite(p.aggroDelta)) ? p.aggroDelta : 0;
+    if (Math.abs(ad) <= 2.5) {
+        return Math.max(70, baseRange * (1 + ad));
+    }
+    return Math.max(70, baseRange + ad);
+}
+
+function getThreatPerceivedDist(d, p) {
+    const ad = (p && typeof p.aggroDelta === 'number' && Number.isFinite(p.aggroDelta)) ? p.aggroDelta : 0;
+    const norm = Math.abs(ad) <= 2.5 ? ad : (ad / 250);
+    const mult = 1 + Math.max(-0.6, Math.min(1.5, norm));
+    return d / Math.max(0.35, mult);
+}
+
 function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
     const def = NPC_DEFS[type];
     if (!def) return null;
 
     const id = `n_${nextNpcId++}`;
+    const baseLeash = extra.leashRadius || 560;
     const npc = {
         id,
         scene: sceneName,
@@ -273,6 +324,12 @@ function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
         spawnX: x,
         spawnY: y,
         spawnRoom: extra.spawnRoom !== undefined ? extra.spawnRoom : -1,
+        spawnKey: extra.spawnKey || null,
+        leashRadius: baseLeash,
+        baseLeashRadius: baseLeash,
+        leashing: false,
+        provokedBy: null,
+        provokedUntil: 0,
         aX: 0,
         aY: 0,
         vx: 0,
@@ -302,10 +359,13 @@ function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
         healAmt: def.healAmt || 0,
         healCoolMax: def.healCool || 250,
         healCool: Math.floor(Math.random() * 80),
-        strafeDir: Math.random() < 0.5 ? -1 : 1,
+        strafeDir: extra.strafeDir || (Math.random() < 0.5 ? -1 : 1),
         strafeTimer: 110 + Math.random() * 140,
-        flankAngle: (Math.random() - 0.5) * 1.4,
+        flankAngle: extra.flankAngle !== undefined ? extra.flankAngle : ((Math.random() - 0.5) * 1.4),
         pounceCool: 70 + Math.random() * 60,
+        golemSlamCool: 140 + Math.random() * 90,
+        golemPhase: Math.random() < 0.5 ? 0 : 1,
+        smashCool: 150 + Math.random() * 90,
         swingOff: 0,
         swingTimer: 0,
         swingSide: 1,
@@ -319,6 +379,9 @@ function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
         closestY: y,
         effects: [],
         damagedBy: new Set(),
+        markedUntil: 0,
+        markBonus: 0,
+        actionLockUntil: 0,
         nextBossAttackAt: Date.now() + 1800,
         bossPatternIdx: 0,
         pendingDash: null,
@@ -350,6 +413,10 @@ function serializeNpc(n) {
     };
     if (n.swingOff && Math.abs(n.swingOff) > 0.02) out.sw = Math.round(n.swingOff * 100) / 100;
     if (n.bowCharge && n.bowCharge > 0.02) out.bc = Math.round(n.bowCharge * 100) / 100;
+    if (n.markedUntil && n.markedUntil > Date.now()) {
+        out.marked = true;
+        out.markBonus = Math.round((n.markBonus || 0.25) * 100) / 100;
+    }
     return out;
 }
 
@@ -407,12 +474,30 @@ function broadcastToScene(sceneName, packet, excludeId = null) {
     }
 }
 
+function pickSafeOverworldPoint(minX, maxX, minY, maxY) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+        const x = rand(minX, maxX);
+        const y = rand(minY, maxY);
+        if (isBlockedWorldSpawn(x, y)) continue;
+        let nearPlayer = false;
+        for (const p of players.values()) {
+            if (p.scene === 'adventure' && dist(x, y, p.x, p.y) < 300) {
+                nearPlayer = true;
+                break;
+            }
+        }
+        if (!nearPlayer) return { x, y };
+    }
+    return { x: rand(minX, maxX), y: rand(minY, maxY) };
+}
+
 function maintainOverworldSpawns() {
-    const counts = {};
+    const now = Date.now();
+    const spawnCounts = {};
     const groupCounts = {};
     for (const n of overworldNpcs.values()) {
         if (n.team !== 'enemy') continue;
-        counts[n.type] = (counts[n.type] || 0) + 1;
+        if (n.spawnKey) spawnCounts[n.spawnKey] = (spawnCounts[n.spawnKey] || 0) + 1;
         if (n.groupId) groupCounts[n.groupId] = (groupCounts[n.groupId] || 0) + 1;
     }
 
@@ -423,41 +508,87 @@ function maintainOverworldSpawns() {
 
     for (let i = 0; i < OVERWORLD_SPAWNS.length; i += 1) {
         const cfg = OVERWORLD_SPAWNS[i];
+        const key = cfg.id || cfg.type;
         if (cfg.boss && serverTick % 120 !== 0) continue;
         if (maxPlayerUpgrades < cfg.minUpgrades) continue;
-        const current = counts[cfg.type] || 0;
-        if (cfg.type === 'Goblin' && current < 6) {
-            // Roaming Goblin warband instead of lonely singles!
-            const gx = rand(cfg.minX, cfg.maxX);
-            const gy = rand(cfg.minY, cfg.maxY);
-            createNpc('adventure', gx, gy, 'Goblin', 'enemy');
-            createNpc('adventure', gx + rand(-90, 90), gy + rand(-90, 90), 'Goblin', 'enemy');
-            createNpc('adventure', gx + rand(-110, 110), gy + rand(-110, 110), 'Goblin Archer', 'enemy');
+
+        const current = spawnCounts[key] || 0;
+        if (current > 0) {
+            spawnHadAlive.add(key);
+            // If partially depleted, wait until cooldown expires before topping up
+            const cdUntil = spawnCooldownAt.get(key) || 0;
+            if (current >= cfg.cap || now < cdUntil) continue;
+        } else if (spawnHadAlive.has(key)) {
+            // Spawn bucket just emptied — wait 24s before spawning a fresh wave
+            if (!spawnCooldownAt.has(key)) {
+                spawnCooldownAt.set(key, now + RESPAWN_COOLDOWN_MS);
+                continue;
+            }
+            if (now < spawnCooldownAt.get(key)) continue;
+        }
+
+        spawnCooldownAt.delete(key);
+        if (cfg.type === 'Goblin' && current === 0) {
+            // Spaced roaming Goblin warbands instead of lonely singles!
+            const warbands = Math.max(1, Math.floor(cfg.cap / 3));
+            for (let wb = 0; wb < warbands; wb += 1) {
+                const pt = pickSafeOverworldPoint(cfg.minX, cfg.maxX, cfg.minY, cfg.maxY);
+                createNpc('adventure', pt.x, pt.y, 'Goblin', 'enemy', { spawnKey: key, strafeDir: 1 });
+                createNpc('adventure', pt.x + rand(-95, 95), pt.y + rand(-95, 95), 'Goblin', 'enemy', { spawnKey: key, strafeDir: -1 });
+                createNpc('adventure', pt.x + rand(-115, 115), pt.y + rand(-115, 115), 'Goblin Archer', 'enemy', { spawnKey: key });
+            }
+            spawnHadAlive.add(key);
             continue;
         }
         for (let k = current; k < cfg.cap; k += 1) {
-            createNpc('adventure', rand(cfg.minX, cfg.maxX), rand(cfg.minY, cfg.maxY), cfg.type, 'enemy');
+            const pt = pickSafeOverworldPoint(cfg.minX, cfg.maxX, cfg.minY, cfg.maxY);
+            const flank = ((k % 2 === 0 ? 1 : -1) * (0.45 + (k % 3) * 0.25));
+            createNpc('adventure', pt.x, pt.y, cfg.type, 'enemy', {
+                spawnKey: key,
+                flankAngle: flank,
+                strafeDir: k % 2 === 0 ? 1 : -1
+            });
         }
+        spawnHadAlive.add(key);
     }
 
-    // Coordinated POI Camps & Wolf Packs (refill cleanly when wiped out)
+    // Coordinated POI Camps & Wolf Packs (wait 24s after wipe before refilling cleanly!)
     if (Array.isArray(WORLD_GROUP_SPAWNS)) {
         for (let gi = 0; gi < WORLD_GROUP_SPAWNS.length; gi += 1) {
             const grp = WORLD_GROUP_SPAWNS[gi];
-            if ((groupCounts[grp.id] || 0) === 0) {
-                for (let mi = 0; mi < grp.members.length; mi += 1) {
-                    const ang = (mi / grp.members.length) * Math.PI * 2 + rand(-0.3, 0.3);
-                    const rad = rand(45, grp.spread);
-                    createNpc(
-                        'adventure',
-                        grp.x + Math.cos(ang) * rad,
-                        grp.y + Math.sin(ang) * rad,
-                        grp.members[mi],
-                        'enemy',
-                        { groupId: grp.id }
-                    );
-                }
+            const alive = groupCounts[grp.id] || 0;
+            if (alive > 0) {
+                groupHadAlive.add(grp.id);
+                groupRespawnAt.delete(grp.id);
+                continue;
             }
+            if (groupHadAlive.has(grp.id)) {
+                if (!groupRespawnAt.has(grp.id)) {
+                    groupRespawnAt.set(grp.id, now + RESPAWN_COOLDOWN_MS);
+                    continue;
+                }
+                if (now < groupRespawnAt.get(grp.id)) continue;
+            }
+
+            groupRespawnAt.delete(grp.id);
+            for (let mi = 0; mi < grp.members.length; mi += 1) {
+                const ang = (mi / grp.members.length) * Math.PI * 2 + rand(-0.3, 0.3);
+                const rad = rand(45, grp.spread);
+                const flank = ((mi % 2 === 0 ? 1 : -1) * (0.5 + (mi % 3) * 0.22));
+                createNpc(
+                    'adventure',
+                    grp.x + Math.cos(ang) * rad,
+                    grp.y + Math.sin(ang) * rad,
+                    grp.members[mi],
+                    'enemy',
+                    {
+                        groupId: grp.id,
+                        flankAngle: flank,
+                        strafeDir: mi % 2 === 0 ? 1 : -1
+                    }
+                );
+            }
+            groupHadAlive.add(grp.id);
         }
     }
 }
@@ -470,11 +601,16 @@ function populateDungeon(dungeonName) {
     d.seed = Math.floor(Math.random() * 900000) + 1000;
     d.layoutObj = buildDungeonLayout(dungeonName, d.seed);
     d.waveIndex = 0;
+    d.bossRoomLocked = false;
 
     const list = d.layoutObj.encounters || [];
     for (let i = 0; i < list.length; i += 1) {
         const enc = list[i];
-        createNpc(dungeonName, enc.x, enc.y, enc.type, 'enemy', { spawnRoom: enc.roomIdx !== undefined ? enc.roomIdx : 0 });
+        createNpc(dungeonName, enc.x, enc.y, enc.type, 'enemy', {
+            spawnRoom: enc.roomIdx !== undefined ? enc.roomIdx : 0,
+            flankAngle: ((i % 2 === 0 ? 1 : -1) * (0.45 + (i % 3) * 0.22)),
+            strafeDir: i % 2 === 0 ? 1 : -1
+        });
     }
 }
 
@@ -493,6 +629,7 @@ function cleanupEmptyDungeons() {
             d.npcs.clear();
             d.layoutObj = null;
             d.waveIndex = 0;
+            d.bossRoomLocked = false;
         }
     }
 }
@@ -537,6 +674,28 @@ function handleNpcDeath(n, killerId) {
     const map = getNpcMapForScene(n.scene);
     if (!map || !map.has(n.id)) return;
     map.delete(n.id);
+
+    // Trigger 24s overworld respawn cooldowns when a group/spawn loses members or empties
+    if (n.scene === 'adventure' && n.team === 'enemy') {
+        const nowDeath = Date.now();
+        if (n.spawnKey) {
+            spawnHadAlive.add(n.spawnKey);
+            spawnCooldownAt.set(n.spawnKey, nowDeath + RESPAWN_COOLDOWN_MS);
+        }
+        if (n.groupId) {
+            groupHadAlive.add(n.groupId);
+            let remainingInGroup = 0;
+            for (const other of overworldNpcs.values()) {
+                if (other.team === 'enemy' && other.groupId === n.groupId) {
+                    remainingInGroup += 1;
+                    break;
+                }
+            }
+            if (remainingInGroup === 0) {
+                groupRespawnAt.set(n.groupId, nowDeath + RESPAWN_COOLDOWN_MS);
+            }
+        }
+    }
 
     const participants = Array.from(n.damagedBy);
     if (killerId && !participants.includes(killerId)) {
@@ -585,6 +744,7 @@ function handleNpcDeath(n, killerId) {
             d.npcs.clear();
             d.layoutObj = null;
             d.waveIndex = 0;
+            d.bossRoomLocked = false;
             broadcastToScene(dName, {
                 type: 'dungeon_cleared',
                 dungeon: dName,
@@ -609,10 +769,45 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
     const su = stepUnits || SIM_SCALE;
 
     const list = Array.from(npcMap.values());
-    const walls = sceneName === 'adventure'
+    const dObj = sceneName !== 'adventure' ? dungeons[sceneName] : null;
+    const baseWalls = sceneName === 'adventure'
         ? OVERWORLD_WALLS
-        : ((dungeons[sceneName] && dungeons[sceneName].layoutObj) ? dungeons[sceneName].layoutObj.walls : []);
+        : ((dObj && dObj.layoutObj) ? dObj.layoutObj.walls : []);
+    const walls = (dObj && dObj.bossRoomLocked && dObj.layoutObj && Array.isArray(dObj.layoutObj.bossDoorWalls))
+        ? baseWalls.concat(dObj.layoutObj.bossDoorWalls)
+        : baseWalls;
     const nowMs = Date.now();
+
+    // Dungeon Boss Room Activation & Lock (Desert / Elf / Molten boss rooms)
+    if (dObj && dObj.layoutObj && dObj.layoutObj.bossRoom && !dObj.layoutObj.waves && !dObj.bossRoomLocked) {
+        const br = dObj.layoutObj.bossRoom;
+        let hasBossNpc = false;
+        for (let bi = 0; bi < list.length; bi += 1) {
+            if (list[bi] && isDungeonBossType(list[bi].type)) {
+                hasBossNpc = true;
+                break;
+            }
+        }
+        if (hasBossNpc) {
+            for (let pIdx = 0; pIdx < scenePlayers.length; pIdx += 1) {
+                const p = scenePlayers[pIdx];
+                if (p.hp <= 0) continue;
+                if (isInsideBossRoom(p.x, p.y, br, 16)) {
+                    dObj.bossRoomLocked = true;
+                    for (let bi = 0; bi < list.length; bi += 1) {
+                        if (list[bi] && isDungeonBossType(list[bi].type)) {
+                            list[bi].nextBossAttackAt = nowMs + 1100;
+                        }
+                    }
+                    broadcastToScene(sceneName, {
+                        type: 'boss_room_lock',
+                        dungeon: sceneName
+                    });
+                    break;
+                }
+            }
+        }
+    }
 
     for (let i = 0; i < list.length; i += 1) {
         const n = list[i];
@@ -649,20 +844,16 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
             continue;
         }
 
-        // Only simulate active AI if a player in this scene is within 2400px
-        let nearestPlayer = null;
-        let nearestPlayerDist = Infinity;
+        // Only simulate active AI if ANY player in this scene is within 2400px
+        let nearestAnyPlayerDist = Infinity;
         for (let pIdx = 0; pIdx < scenePlayers.length; pIdx += 1) {
             const p = scenePlayers[pIdx];
             if (p.hp <= 0) continue;
             const d = dist(n.x, n.y, p.x, p.y);
-            if (d < nearestPlayerDist) {
-                nearestPlayerDist = d;
-                nearestPlayer = p;
-            }
+            if (d < nearestAnyPlayerDist) nearestAnyPlayerDist = d;
         }
 
-        if (sceneName === 'adventure' && nearestPlayerDist > 2400) {
+        if (sceneName === 'adventure' && nearestAnyPlayerDist > 2400) {
             n.vx = 0;
             n.vy = 0;
             continue;
@@ -673,20 +864,89 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
         n.vx = 0;
         n.vy = 0;
 
-        // Find target (nearest player or opposing team NPC within range)
+        // Boss Room Activation Gate: boss stays dormant inside bossRoom until a player enters & locks it
+        const isDungeonBoss = isDungeonBossType(n.type);
+        if (isDungeonBoss && dObj && dObj.layoutObj && dObj.layoutObj.bossRoom && !dObj.layoutObj.waves && !dObj.bossRoomLocked) {
+            n.lastAttack -= su;
+            if (walls.length > 0) collideNpcWithWalls(n, walls);
+            continue;
+        }
+
+        // Overworld Smart Leashing: drop target, walk back home, regenerate gently
+        if (sceneName === 'adventure' && n.team === 'enemy') {
+            const homeDist = dist(n.x, n.y, n.spawnX, n.spawnY);
+            const maxLeash = n.leashRadius || 560;
+            if (homeDist > maxLeash) {
+                n.leashing = true;
+                n.provokedBy = null;
+                n.provokedUntil = 0;
+            }
+            if (n.leashing) {
+                const backAng = Math.atan2(n.spawnY - n.y, n.spawnX - n.x);
+                n.r = backAng;
+                const retSpd = SLIME_TYPES.has(n.type) ? Math.min(3.4, n.spd * 0.55) : Math.max(n.spd * 1.15, 2.4);
+                n.vx = Math.cos(backAng) * retSpd;
+                n.vy = Math.sin(backAng) * retSpd;
+                n.x += n.vx * su;
+                n.y += n.vy * su;
+                n.hp = Math.min(n.maxHp, n.hp + n.maxHp * 0.0008 * su);
+                n.bowCharge = 0;
+                if (n.swingOff) n.swingOff *= 0.8;
+                if (homeDist < 65) {
+                    n.leashing = false;
+                    n.leashRadius = n.baseLeashRadius || 560;
+                }
+                n.lastAttack -= su;
+                if (walls.length > 0) collideNpcWithWalls(n, walls);
+                continue;
+            }
+        }
+
+        // Find best visible player (respecting p.invisible, p.aggroDelta, and anti-cheese provocation!)
+        if (n.provokedBy && nowMs >= (n.provokedUntil || 0)) {
+            n.provokedBy = null;
+        }
+        let nearestPlayer = null;
+        let nearestPlayerDist = Infinity;
+        let bestPlayerScore = Infinity;
+        for (let pIdx = 0; pIdx < scenePlayers.length; pIdx += 1) {
+            const p = scenePlayers[pIdx];
+            if (p.hp <= 0 || p.invisible) {
+                if (n.provokedBy === p.id) n.provokedBy = null;
+                continue;
+            }
+            const d = dist(n.x, n.y, p.x, p.y);
+            let effRange = getEffectiveAggroRange(n.range, p);
+            if (n.provokedBy === p.id && nowMs < (n.provokedUntil || 0)) {
+                effRange = Math.max(effRange, n.leashRadius || 560);
+            }
+            if (d < effRange) {
+                const score = getThreatPerceivedDist(d, p);
+                if (score < bestPlayerScore) {
+                    bestPlayerScore = score;
+                    nearestPlayerDist = d;
+                    nearestPlayer = p;
+                }
+            }
+        }
+
+        // Find target (best visible player or opposing team NPC within range)
         let target = null;
         let targetDist = n.range;
-        if (n.team === 'enemy' && nearestPlayer && nearestPlayerDist < targetDist) {
-            target = { x: nearestPlayer.x, y: nearestPlayer.y, size: 20, isPlayer: true };
+        let targetScore = n.range;
+        if (n.team === 'enemy' && nearestPlayer) {
+            target = { x: nearestPlayer.x, y: nearestPlayer.y, size: 20, isPlayer: true, playerRef: nearestPlayer };
             targetDist = nearestPlayerDist;
+            targetScore = bestPlayerScore;
         }
         for (let j = 0; j < list.length; j += 1) {
             const other = list[j];
             if (other === n || other.team === n.team || other.hp <= 0 || !npcMap.has(other.id)) continue;
             const d = dist(n.x, n.y, other.x, other.y);
-            if (d < targetDist) {
+            if (d < n.range && d < targetScore) {
                 target = { x: other.x, y: other.y, size: other.size, npcRef: other };
                 targetDist = d;
+                targetScore = d;
             }
         }
 
@@ -696,7 +956,10 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
 
         if (target) {
             const aimA = Math.atan2(target.y - n.y, target.x - n.x);
-            n.r = aimA;
+            let actionLocked = nowMs < (n.actionLockUntil || 0);
+            if (!actionLocked) {
+                n.r = aimA;
+            }
             if (serverTick % 45 === 0) {
                 n.closestX = target.x + rand(-n.size - target.size - 60, n.size + target.size + 60);
                 n.closestY = target.y + rand(-n.size - target.size - 60, n.size + target.size + 60);
@@ -712,7 +975,6 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
             }
 
             // Synced Choreographed Boss Attacks (Unique Red Line/Circle/Rect Telegraphs!)
-            const isDungeonBoss = n.type === 'Dungeon Goblin Boss' || n.type === 'Dungeon Yeti Boss' || n.type === 'Dungeon Elf Boss' || n.type === 'Dungeon Molten Boss';
             if (isDungeonBoss) {
                 if (n.pendingDash && nowMs >= n.pendingDash.at) {
                     n.aX = n.pendingDash.aX;
@@ -736,29 +998,40 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                     n.pendingVolley = null;
                 }
                 if (nearestPlayer && nearestPlayerDist < 1100 && nowMs >= (n.nextBossAttackAt || 0)) {
-                    const nearbyTargets = scenePlayers.filter(p => p.hp > 0 && dist(n.x, n.y, p.x, p.y) < 1200);
-                    const plan = createBossAttackPattern(n, nearbyTargets, n.bossPatternIdx++, nowMs);
-                    if (plan.telegraphs && plan.telegraphs.length > 0) {
-                        broadcastToScene(sceneName, {
-                            type: 'boss_telegraph',
-                            scene: sceneName,
-                            bossId: n.id,
-                            telegraphs: plan.telegraphs
-                        });
+                    const nearbyTargets = scenePlayers.filter(p => p.hp > 0 && !p.invisible && dist(n.x, n.y, p.x, p.y) < 1200);
+                    if (nearbyTargets.length > 0) {
+                        const plan = createBossAttackPattern(n, nearbyTargets, n.bossPatternIdx++, nowMs);
+                        let maxDur = 0;
+                        if (plan.telegraphs && plan.telegraphs.length > 0) {
+                            for (let ti = 0; ti < plan.telegraphs.length; ti += 1) {
+                                const dMs = Number(plan.telegraphs[ti].durationMs) || 0;
+                                if (dMs > maxDur) maxDur = dMs;
+                            }
+                            broadcastToScene(sceneName, {
+                                type: 'boss_telegraph',
+                                scene: sceneName,
+                                bossId: n.id,
+                                telegraphs: plan.telegraphs
+                            });
+                        }
+                        if (maxDur > 0) {
+                            n.actionLockUntil = nowMs + maxDur + 250;
+                            actionLocked = true;
+                        }
+                        if (plan.dashPlan) {
+                            n.pendingDash = { at: nowMs + plan.dashPlan.delayMs, aX: plan.dashPlan.aX, aY: plan.dashPlan.aY };
+                        }
+                        if (plan.volleyPlan) {
+                            n.pendingVolley = {
+                                at: nowMs + plan.volleyPlan.delayMs,
+                                count: plan.volleyPlan.count,
+                                projType: plan.volleyPlan.projType,
+                                baseAngle: plan.volleyPlan.baseAngle
+                            };
+                        }
+                        const cd = n.hp < n.maxHp * 0.5 ? 2350 : 2950;
+                        n.nextBossAttackAt = nowMs + cd;
                     }
-                    if (plan.dashPlan) {
-                        n.pendingDash = { at: nowMs + plan.dashPlan.delayMs, aX: plan.dashPlan.aX, aY: plan.dashPlan.aY };
-                    }
-                    if (plan.volleyPlan) {
-                        n.pendingVolley = {
-                            at: nowMs + plan.volleyPlan.delayMs,
-                            count: plan.volleyPlan.count,
-                            projType: plan.volleyPlan.projType,
-                            baseAngle: plan.volleyPlan.baseAngle
-                        };
-                    }
-                    const cd = n.hp < n.maxHp * 0.5 ? 2350 : 2950;
-                    n.nextBossAttackAt = nowMs + cd;
                 }
             }
 
@@ -776,7 +1049,7 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                 }
             }
 
-            // TACTICAL AI MOVEMENT & ACTIONS (Strafing, Weapon Swings, Bow Draw, Healers, Pack Flanking!)
+            // TACTICAL AI MOVEMENT & ACTIONS (Strafing, Weapon Swings, Bow Draw, Healers, Pack Flanking, Golem & Yeti Slams!)
             if (SLIME_TYPES.has(n.type)) {
                 n.jumpCool -= su;
                 if (n.jumpCool <= 0) {
@@ -808,9 +1081,9 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                 n.x += n.vx * su;
                 n.y += n.vy * su;
             } else if (n.aiStyle === 'pack_hunter') {
-                // Wolves flank on distinct angular offsets & pounce!
+                // Wolves & Forest Beetles flank on distinct angular offsets & pounce!
                 n.pounceCool = (n.pounceCool || 80) - su;
-                const flankA = aimA + (targetDist > 130 ? (n.flankAngle || 0) : 0);
+                const flankA = aimA + (targetDist > 125 ? (n.flankAngle || 0) : 0);
                 n.vx = Math.cos(flankA) * n.spd;
                 n.vy = Math.sin(flankA) * n.spd;
                 n.x += n.vx * su;
@@ -820,17 +1093,119 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                     n.aY += Math.sin(aimA) * 11;
                     n.pounceCool = 150 + Math.random() * 80;
                 }
+            } else if (n.aiStyle === 'golem') {
+                // Golems & Treants: heavy Ground Slam & Jump Slam telegraphs!
+                if (!actionLocked) {
+                    n.golemSlamCool = (n.golemSlamCool || 160) - su;
+                    if (n.golemSlamCool <= 0 && targetDist < 390) {
+                        const style = n.type === 'Treant' ? 'root' : 'sand';
+                        if (targetDist < 175 || ((n.golemPhase % 2 === 0) && targetDist < 225)) {
+                            // Local Ground Slam telegraph
+                            const dur = 860;
+                            broadcastToScene(sceneName, {
+                                type: 'boss_telegraph',
+                                scene: sceneName,
+                                bossId: n.id,
+                                telegraphs: [{
+                                    shape: 'circle',
+                                    x: Math.round(n.x),
+                                    y: Math.round(n.y),
+                                    radius: Math.round(n.size * 3.1),
+                                    durationMs: dur,
+                                    dmg: Math.round(n.dmg * 1.45),
+                                    kb: n.knockBack + 4,
+                                    style,
+                                    bossId: n.id,
+                                    createdAt: nowMs
+                                }]
+                            });
+                            n.actionLockUntil = nowMs + dur + 160;
+                            actionLocked = true;
+                        } else {
+                            // Jump Slam leap toward target + landing circle telegraph!
+                            const dur = 780;
+                            const leapDist = Math.min(targetDist, 230);
+                            const landX = Math.round(n.x + Math.cos(aimA) * leapDist);
+                            const landY = Math.round(n.y + Math.sin(aimA) * leapDist);
+                            n.aX = Math.cos(aimA) * 15;
+                            n.aY = Math.sin(aimA) * 15;
+                            broadcastToScene(sceneName, {
+                                type: 'boss_telegraph',
+                                scene: sceneName,
+                                bossId: n.id,
+                                telegraphs: [{
+                                    shape: 'circle',
+                                    x: landX,
+                                    y: landY,
+                                    radius: Math.round(n.size * 2.8),
+                                    durationMs: dur,
+                                    dmg: Math.round(n.dmg * 1.35),
+                                    kb: n.knockBack + 5,
+                                    style,
+                                    bossId: n.id,
+                                    createdAt: nowMs
+                                }]
+                            });
+                            n.actionLockUntil = nowMs + dur + 100;
+                            actionLocked = true;
+                        }
+                        n.golemPhase = (n.golemPhase || 0) + 1;
+                        n.golemSlamCool = 250 + Math.random() * 110;
+                    }
+                }
+                if (!actionLocked) {
+                    n.vx = Math.cos(aimA + n.rChange * 0.2) * n.spd;
+                    n.vy = Math.sin(aimA + n.rChange * 0.2) * n.spd;
+                    n.x += n.vx * su;
+                    n.y += n.vy * su;
+                }
+            } else if (n.aiStyle === 'yeti_smash') {
+                // Yetis & Molten Monsters: relentless bruisers with periodic ground smash telegraphs!
+                if (!actionLocked) {
+                    n.smashCool = (n.smashCool || 170) - su;
+                    if (n.smashCool <= 0 && targetDist < 195) {
+                        const dur = 780;
+                        const style = n.type.indexOf('Molten') !== -1 ? 'magma' : 'ice';
+                        broadcastToScene(sceneName, {
+                            type: 'boss_telegraph',
+                            scene: sceneName,
+                            bossId: n.id,
+                            telegraphs: [{
+                                shape: 'circle',
+                                x: Math.round(n.x),
+                                y: Math.round(n.y),
+                                radius: Math.round(n.size * 2.8),
+                                durationMs: dur,
+                                dmg: Math.round(n.dmg * 1.35),
+                                kb: n.knockBack + 4,
+                                style,
+                                bossId: n.id,
+                                createdAt: nowMs
+                            }]
+                        });
+                        n.actionLockUntil = nowMs + dur + 120;
+                        actionLocked = true;
+                        n.smashCool = 260 + Math.random() * 120;
+                    }
+                }
+                if (!actionLocked) {
+                    n.vx = Math.cos(aimA + n.rChange * 0.25) * n.spd;
+                    n.vy = Math.sin(aimA + n.rChange * 0.25) * n.spd;
+                    n.x += n.vx * su;
+                    n.y += n.vy * su;
+                }
             } else if (n.aiStyle === 'archer') {
                 // Kite & strafe laterally while visibly charging bow (`bc`: 0 -> 1)!
+                const shootMax = Math.max(n.atkRange || 300, n.range * 0.96, n.provokedBy ? 440 : 0);
                 let moveA = aimA + n.strafeDir * (Math.PI / 2);
                 let sc = 0.72;
-                if (targetDist > 390) { moveA = aimA + n.strafeDir * 0.3; sc = 1.0; }
-                else if (targetDist < 200) { moveA = aimA + Math.PI + n.strafeDir * 0.45; sc = 0.85; }
+                if (targetDist > Math.min(310, shootMax * 0.85)) { moveA = aimA + n.strafeDir * 0.3; sc = 1.0; }
+                else if (targetDist < 170) { moveA = aimA + Math.PI + n.strafeDir * 0.45; sc = 0.85; }
                 n.vx = Math.cos(moveA) * n.spd * sc;
                 n.vy = Math.sin(moveA) * n.spd * sc;
                 n.x += n.vx * su;
                 n.y += n.vy * su;
-                if (n.lastAttack <= 0 && targetDist < n.range * 0.92) {
+                if (n.lastAttack <= 0 && targetDist < shootMax) {
                     n.bowCharge = Math.min(1, (n.bowCharge || 0) + su / 58);
                     if (n.bowCharge >= 1) {
                         const shootR = aimA + rand(-n.accuracy, n.accuracy);
@@ -851,10 +1226,11 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                 }
             } else if (n.aiStyle === 'healer_caster') {
                 // Backline caster: heals wounded nearby allies with synced `npc_heal` pulse or casts bolts!
+                const castMax = Math.max(n.atkRange || 320, n.range * 0.96, n.provokedBy ? 460 : 0);
                 let moveA = aimA + n.strafeDir * (Math.PI / 2);
                 let sc = 0.7;
-                if (targetDist > 420) { moveA = aimA + n.strafeDir * 0.35; sc = 1.0; }
-                else if (targetDist < 230) { moveA = aimA + Math.PI + n.strafeDir * 0.4; sc = 0.85; }
+                if (targetDist > Math.min(330, castMax * 0.85)) { moveA = aimA + n.strafeDir * 0.35; sc = 1.0; }
+                else if (targetDist < 190) { moveA = aimA + Math.PI + n.strafeDir * 0.4; sc = 0.85; }
                 n.vx = Math.cos(moveA) * n.spd * sc;
                 n.vy = Math.sin(moveA) * n.spd * sc;
                 n.x += n.vx * su;
@@ -891,7 +1267,7 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                         n.healCool = n.healCoolMax || 250;
                         n.lastAttack = Math.max(n.lastAttack, 45);
                     }
-                } else if (n.lastAttack <= 0 && targetDist < n.range * 0.92) {
+                } else if (n.lastAttack <= 0 && targetDist < castMax) {
                     n.bowCharge = Math.min(1, (n.bowCharge || 0) + su / 55);
                     if (n.bowCharge >= 1) {
                         const castR = aimA + rand(-n.accuracy, n.accuracy);
@@ -911,11 +1287,13 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                     n.bowCharge = Math.max(0, (n.bowCharge || 0) - su * 0.04);
                 }
             } else {
-                // Bruisers / Bosses
-                n.vx = Math.cos(n.r + n.rChange * 0.4) * n.spd;
-                n.vy = Math.sin(n.r + n.rChange * 0.4) * n.spd;
-                n.x += n.vx * su;
-                n.y += n.vy * su;
+                // Bruisers / Bosses (Bosses stand still while actionLocked during telegraph attacks!)
+                if (!actionLocked) {
+                    n.vx = Math.cos(n.r + n.rChange * 0.4) * n.spd;
+                    n.vy = Math.sin(n.r + n.rChange * 0.4) * n.spd;
+                    n.x += n.vx * su;
+                    n.y += n.vy * su;
+                }
             }
         } else {
             n.bowCharge = Math.max(0, (n.bowCharge || 0) - su * 0.05);
@@ -932,6 +1310,14 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
 
         n.lastAttack -= su;
         if (walls.length > 0) collideNpcWithWalls(n, walls);
+        if (isDungeonBoss && dObj && dObj.bossRoomLocked && dObj.layoutObj && dObj.layoutObj.bossRoom) {
+            const br = dObj.layoutObj.bossRoom;
+            const pad = n.size + 4;
+            if (n.x < br.x + pad) { n.x = br.x + pad; if (n.aX < 0) n.aX = 0; }
+            if (n.x > br.x + br.w - pad) { n.x = br.x + br.w - pad; if (n.aX > 0) n.aX = 0; }
+            if (n.y < br.y + pad) { n.y = br.y + pad; if (n.aY < 0) n.aY = 0; }
+            if (n.y > br.y + br.h - pad) { n.y = br.y + br.h - pad; if (n.aY > 0) n.aY = 0; }
+        }
     }
 
     // Soft NPC-vs-NPC separation
@@ -1044,8 +1430,11 @@ server.on_connect((client) => {
         armor: 'none',
         armorSlots: { helmet: null, chestplate: null, leggings: null },
         weapon: 'Iron Sword',
+        artifact: null,
         attacking: true,
         invuln: false,
+        invisible: false,
+        aggroDelta: 0,
         swingDir: 1,
         lastHitSeq: 0,
         _lastNodeSyncX: 200,
@@ -1121,8 +1510,14 @@ server.on_recieve((json, client, reply) => {
             };
         }
         if (typeof json.weapon === 'string') p.weapon = json.weapon;
+        if (json.artifact === null) p.artifact = null;
+        else if (typeof json.artifact === 'string') p.artifact = json.artifact.slice(0, 40);
         if (typeof json.attacking === 'boolean') p.attacking = json.attacking;
         if (typeof json.invuln === 'boolean') p.invuln = json.invuln;
+        if (typeof json.invisible === 'boolean') p.invisible = json.invisible;
+        if (typeof json.aggroDelta === 'number' && Number.isFinite(json.aggroDelta)) {
+            p.aggroDelta = Math.max(-500, Math.min(500, json.aggroDelta));
+        }
         if (json.swingDir === 1 || json.swingDir === -1) p.swingDir = json.swingDir;
         p.name = client.name;
 
@@ -1165,6 +1560,7 @@ server.on_recieve((json, client, reply) => {
             spawn: sp,
             waveCurrent: d.waveIndex + 1,
             waveTotal: d.layoutObj.waves ? d.layoutObj.waves.length : 1,
+            bossRoomLocked: Boolean(d.bossRoomLocked),
             npcs: getNearbySerializedNpcs(dName, sp.x, sp.y)
         });
         client.broadcast({ type: 'player_state', player: p });
@@ -1263,6 +1659,40 @@ server.on_recieve((json, client, reply) => {
 
         const kbX = Number.isFinite(Number(json.kbX)) ? Math.max(-60, Math.min(60, Number(json.kbX))) : 0;
         const kbY = Number.isFinite(Number(json.kbY)) ? Math.max(-60, Math.min(60, Number(json.kbY))) : 0;
+        const nowHit = Date.now();
+
+        // Accept marked / markBonus cleanly for Hunter/Rogue team mark synergy
+        if (json.marked) {
+            const markDur = (typeof json.marked === 'number' && Number.isFinite(json.marked) && json.marked > 50)
+                ? Math.min(15000, json.marked)
+                : 5000;
+            n.markedUntil = Math.max(n.markedUntil || 0, nowHit + markDur);
+            if (typeof json.markBonus === 'number' && Number.isFinite(json.markBonus) && json.markBonus > 0) {
+                const normBonus = json.markBonus > 1 ? Math.min(1.0, json.markBonus - 1) : Math.min(1.0, json.markBonus);
+                n.markBonus = Math.max(n.markBonus || 0, normBonus);
+            } else if (!n.markBonus) {
+                n.markBonus = 0.25;
+            }
+        } else if (typeof json.markBonus === 'number' && Number.isFinite(json.markBonus) && json.markBonus > 0) {
+            const normBonus = json.markBonus > 1 ? Math.min(1.0, json.markBonus - 1) : Math.min(1.0, json.markBonus);
+            n.markBonus = Math.max(n.markBonus || 0, normBonus);
+            n.markedUntil = Math.max(n.markedUntil || 0, nowHit + 5000);
+        }
+
+        // Anti-cheese ranged leash expansion: ranged attackers (>200px) extend enemy leash so they get chased!
+        if (attacker && sceneName === 'adventure') {
+            const hitDist = dist(attacker.x, attacker.y, n.x, n.y);
+            if (hitDist > 200) {
+                n.leashRadius = Math.min(1400, (n.leashRadius || 560) + 180);
+            }
+            if (!attacker.invisible) {
+                n.provokedBy = client.id;
+                n.provokedUntil = nowHit + 6000;
+                if (n.leashing && dist(n.x, n.y, n.spawnX, n.spawnY) < (n.leashRadius || 560)) {
+                    n.leashing = false;
+                }
+            }
+        }
 
         n.hp -= dmg;
         if (kbX !== 0 || kbY !== 0) {
@@ -1299,6 +1729,8 @@ server.on_recieve((json, client, reply) => {
                 kbX,
                 kbY,
                 hitSeq,
+                marked: Boolean(n.markedUntil && n.markedUntil > nowHit),
+                markBonus: (n.markedUntil && n.markedUntil > nowHit) ? (n.markBonus || 0.25) : 0,
                 attackerId: client.id
             });
         }

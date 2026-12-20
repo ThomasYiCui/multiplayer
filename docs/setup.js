@@ -90,35 +90,42 @@ function changeGems(add) {
     localStorage.setItem("gems", parseInt(gems));
 };
 function keysPressed(e) {
-    // Let social chat/emote/journal/trade handle typing & social hotkeys first!
+    // 1. Settings modal handles live keybind rebinding & [Esc] first!
+    if(typeof handleSettingsKeyDown === "function" && handleSettingsKeyDown(e)) {
+        return;
+    }
+    // 2. Social chat/emote/journal/trade handles typing & social hotkeys next!
     if(typeof handleSocialKeyDown === "function" && handleSocialKeyDown(e)) {
         return;
     }
-    var socialBlocked = typeof isSocialModalBlocking === "function" && isSocialModalBlocking();
-    // [V] Mute/unmute synthesized GameSFX
-    if(!socialBlocked && e.keyCode === 86 && !keys[86] && typeof GameSFX !== "undefined") {
-        GameSFX.toggleMute();
-    }
+    var socialBlocked = (typeof isSocialModalBlocking === "function" && isSocialModalBlocking()) ||
+        (typeof isSettingsBlocking === "function" && isSettingsBlocking()) ||
+        (typeof isClassSelectOpen === "function" && isClassSelectOpen());
+    var invKey = typeof getKeybindCode === "function" ? getKeybindCode("inventory") : 73;
+    var skKey = typeof getKeybindCode === "function" ? getKeybindCode("skills") : 75;
+    var mapKey = typeof getKeybindCode === "function" ? getKeybindCode("map") : 9;
     // store an entry for every key pressed
-    if(!socialBlocked && e.keyCode === 73 && !keys[73] && typeof inventoryOpen !== "undefined") {
+    if(!socialBlocked && e.keyCode === invKey && !keys[invKey] && typeof inventoryOpen !== "undefined") {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = !inventoryOpen;
         if(inventoryOpen) { skillTreeOpen = false; if(typeof mapOpen !== "undefined") mapOpen = false; }
     }
-    if(!socialBlocked && e.keyCode === 75 && !keys[75]) {
+    if(!socialBlocked && e.keyCode === skKey && !keys[skKey]) {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = false;
         if(typeof mapOpen !== "undefined") mapOpen = false;
         skillTreeOpen = !skillTreeOpen;
     }
-    if(!socialBlocked && e.keyCode === 9 && !keys[9] && typeof mapOpen !== "undefined") {
+    if(!socialBlocked && e.keyCode === mapKey && !keys[mapKey] && typeof mapOpen !== "undefined") {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = false;
         skillTreeOpen = false;
         mapOpen = !mapOpen;
     }
     if(e.keyCode === 27) {
-        if(typeof spellEquipPopupOpen !== "undefined" && spellEquipPopupOpen) {
+        if(typeof settingsOpen !== "undefined" && settingsOpen) {
+            settingsOpen = false;
+        } else if(typeof spellEquipPopupOpen !== "undefined" && spellEquipPopupOpen) {
             spellEquipPopupOpen = false;
         } else if(typeof mapOpen !== "undefined" && mapOpen) {
             mapOpen = false;
@@ -127,8 +134,8 @@ function keysPressed(e) {
         } else if(typeof inventoryOpen !== "undefined" && inventoryOpen) {
             if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
             inventoryOpen = false;
-        } else if(typeof scene === "string" && scene === "spellbook" && typeof lastS === "string" && lastS) {
-            scene = lastS;
+        } else if(typeof scene === "string" && (scene === "spellbook" || scene === "merchant" || scene === "storage" || scene === "skillShop" || scene === "shop" || scene === "enchant" || scene === "swordShop")) {
+            scene = (scene === "spellbook" && typeof lastS === "string" && lastS) ? lastS : "adventure";
         }
     }
     keys[e.keyCode] = true;

@@ -23,10 +23,10 @@
             var lW = Math.max(0, (oc - ow / 2) - (rx - T));
             var rX = oc + ow / 2;
             var rW = Math.max(0, (rx + rw + T) - rX);
-            if (lW > 1) walls.push({ x: rx - T, y: ry - T, w: lW, h: T, kind: "wall" });
-            if (rW > 1) walls.push({ x: rX, y: ry - T, w: rW, h: T, kind: "wall" });
+            if (lW > 1) walls.push({ x: rx - T, y: ry - T, w: lW, h: T, kind: "wall", alpha: 1 });
+            if (rW > 1) walls.push({ x: rX, y: ry - T, w: rW, h: T, kind: "wall", alpha: 1 });
         } else {
-            walls.push({ x: rx - T, y: ry - T, w: rw + T * 2, h: T, kind: "wall" });
+            walls.push({ x: rx - T, y: ry - T, w: rw + T * 2, h: T, kind: "wall", alpha: 1 });
         }
 
         // BOTTOM wall
@@ -36,10 +36,10 @@
             var lW = Math.max(0, (oc - ow / 2) - (rx - T));
             var rX = oc + ow / 2;
             var rW = Math.max(0, (rx + rw + T) - rX);
-            if (lW > 1) walls.push({ x: rx - T, y: ry + rh, w: lW, h: T, kind: "wall" });
-            if (rW > 1) walls.push({ x: rX, y: ry + rh, w: rW, h: T, kind: "wall" });
+            if (lW > 1) walls.push({ x: rx - T, y: ry + rh, w: lW, h: T, kind: "wall", alpha: 1 });
+            if (rW > 1) walls.push({ x: rX, y: ry + rh, w: rW, h: T, kind: "wall", alpha: 1 });
         } else {
-            walls.push({ x: rx - T, y: ry + rh, w: rw + T * 2, h: T, kind: "wall" });
+            walls.push({ x: rx - T, y: ry + rh, w: rw + T * 2, h: T, kind: "wall", alpha: 1 });
         }
 
         // LEFT wall
@@ -49,10 +49,10 @@
             var tH = Math.max(0, (oc - oh / 2) - ry);
             var bY = oc + oh / 2;
             var bH = Math.max(0, (ry + rh) - bY);
-            if (tH > 1) walls.push({ x: rx - T, y: ry, w: T, h: tH, kind: "wall" });
-            if (bH > 1) walls.push({ x: rx - T, y: bY, w: T, h: bH, kind: "wall" });
+            if (tH > 1) walls.push({ x: rx - T, y: ry, w: T, h: tH, kind: "wall", alpha: 1 });
+            if (bH > 1) walls.push({ x: rx - T, y: bY, w: T, h: bH, kind: "wall", alpha: 1 });
         } else {
-            walls.push({ x: rx - T, y: ry, w: T, h: rh, kind: "wall" });
+            walls.push({ x: rx - T, y: ry, w: T, h: rh, kind: "wall", alpha: 1 });
         }
 
         // RIGHT wall
@@ -62,38 +62,36 @@
             var tH = Math.max(0, (oc - oh / 2) - ry);
             var bY = oc + oh / 2;
             var bH = Math.max(0, (ry + rh) - bY);
-            if (tH > 1) walls.push({ x: rx + rw, y: ry, w: T, h: tH, kind: "wall" });
-            if (bH > 1) walls.push({ x: rx + rw, y: bY, w: T, h: bH, kind: "wall" });
+            if (tH > 1) walls.push({ x: rx + rw, y: ry, w: T, h: tH, kind: "wall", alpha: 1 });
+            if (bH > 1) walls.push({ x: rx + rw, y: bY, w: T, h: bH, kind: "wall", alpha: 1 });
         } else {
-            walls.push({ x: rx + rw, y: ry, w: T, h: rh, kind: "wall" });
+            walls.push({ x: rx + rw, y: ry, w: T, h: rh, kind: "wall", alpha: 1 });
         }
     }
 
     function addCorridor(walkRects, walls, x1, y1, x2, y2, width, wallT, label) {
         var T = wallT || 64;
         if (Math.abs(x1 - x2) < 1) {
-            // Vertical corridor
             var topY = Math.min(y1, y2);
             var h = Math.abs(y2 - y1);
             if (h <= 2) return;
             var cx = x1 - width / 2;
             walkRects.push({ x: cx, y: topY, w: width, h: h, kind: "corridor", label: label || "" });
-            walls.push({ x: cx - T, y: topY, w: T, h: h, kind: "wall" });
-            walls.push({ x: cx + width, y: topY, w: T, h: h, kind: "wall" });
+            walls.push({ x: cx - T, y: topY, w: T, h: h, kind: "wall", alpha: 1 });
+            walls.push({ x: cx + width, y: topY, w: T, h: h, kind: "wall", alpha: 1 });
         } else {
-            // Horizontal corridor
             var leftX = Math.min(x1, x2);
             var w = Math.abs(x2 - x1);
             if (w <= 2) return;
             var cy = y1 - width / 2;
             walkRects.push({ x: leftX, y: cy, w: w, h: width, kind: "corridor", label: label || "" });
-            walls.push({ x: leftX, y: cy - T, w: w, h: T, kind: "wall" });
-            walls.push({ x: leftX, y: cy + width, w: w, h: T, kind: "wall" });
+            walls.push({ x: leftX, y: cy - T, w: w, h: T, kind: "wall", alpha: 1 });
+            walls.push({ x: leftX, y: cy + width, w: w, h: T, kind: "wall", alpha: 1 });
         }
     }
 
     // =========================================================
-    // 1. DESERT DUNGEON — AUTOMATICALLY GENERATED CORRIDORS + BOSS ROOM
+    // 1. DESERT DUNGEON — PROCEDURAL CORRIDORS, VARIED SQUADS & CHARLIE SANCTUM
     // =========================================================
     function buildDesertDungeon(seed) {
         var rng = makeRng(seed || 101);
@@ -103,7 +101,6 @@
         var CORR_W = 240;
         var T = 64;
 
-        // Self-avoiding random walk of 6 rooms: Start + 4 Corridor Chambers + Boss Chamber
         var dirs = [
             { dx: 0, dy: -1, side: "top",    opp: "bottom" },
             { dx: 1, dy: 0,  side: "right",  opp: "left" },
@@ -121,7 +118,6 @@
                 var nx = prev.gx + dirs[d].dx;
                 var ny = prev.gy + dirs[d].dy;
                 if (visited[nx + "," + ny] === undefined) {
-                    // Prefer expanding forward cleanly on final boss room
                     candidates.push(dirs[d]);
                 }
             }
@@ -134,6 +130,14 @@
             cells.push(nextCell);
             visited[nextCell.gx + "," + nextCell.gy] = step;
         }
+
+        // Rich escalating Desert Dungeon room rosters!
+        var desertRoomSquads = [
+            ["Dungeon Goblin", "Dungeon Goblin", "Dungeon Goblin Archer"],
+            ["Dungeon Goblin", "Dungeon Raider", "Dungeon Goblin Archer", "Dungeon Goblin Shaman"],
+            ["Dungeon Raider", "Dungeon Orc", "Dungeon Goblin Archer", "Dungeon Goblin Shaman"],
+            ["Dungeon Raider", "Dungeon Orc", "Dungeon Orc", "Dungeon Goblin Archer", "Dungeon Goblin Shaman"]
+        ];
 
         var walkRects = [];
         var walls = [];
@@ -159,7 +163,6 @@
                 cx: cx, cy: cy
             });
 
-            // Assign exact center coords for openings
             var opSpec = {};
             if (c.openings.top)    opSpec.top    = { center: cx, width: CORR_W };
             if (c.openings.bottom) opSpec.bottom = { center: cx, width: CORR_W };
@@ -167,7 +170,6 @@
             if (c.openings.right)  opSpec.right  = { center: cy, width: CORR_W };
             addRoomWithOpenings(walls, rx, ry, sz, sz, opSpec, T);
 
-            // Connect corridor to previous room
             if (i > 0) {
                 var pCell = cells[i - 1];
                 var pSz = ROOM_S;
@@ -193,57 +195,72 @@
                 }
             }
 
-            // Room corner torches & decor
             decor.push({ type: "torch", x: rx + 34, y: ry + 34 });
             decor.push({ type: "torch", x: rx + sz - 34, y: ry + 34 });
             decor.push({ type: "torch", x: rx + 34, y: ry + sz - 34 });
             decor.push({ type: "torch", x: rx + sz - 34, y: ry + sz - 34 });
 
             if (i === 0) {
-                pots.push({ id: "pot_" + (potId++), x: rx + 90, y: ry + 90, r: 18, broken: false, gems: 25, style: "clay" });
-                pots.push({ id: "pot_" + (potId++), x: rx + sz - 90, y: ry + sz - 90, r: 18, broken: false, gems: 25, style: "clay" });
+                pots.push({ id: "pot_" + (potId++), x: rx + 90, y: ry + 90, r: 18, broken: false, gems: 95, style: "clay" });
+                pots.push({ id: "pot_" + (potId++), x: rx + sz - 90, y: ry + sz - 90, r: 18, broken: false, gems: 95, style: "clay" });
             } else if (!isBoss) {
-                // Sandstone pillars in encounter rooms (2 opposite corners for tactical kiting)
                 if (i % 2 === 1) {
-                    walls.push({ x: cx - 190, y: cy - 190, w: 72, h: 72, kind: "pillar" });
-                    walls.push({ x: cx + 118, y: cy + 118, w: 72, h: 72, kind: "pillar" });
+                    walls.push({ x: cx - 190, y: cy - 190, w: 72, h: 72, kind: "pillar", alpha: 1 });
+                    walls.push({ x: cx + 118, y: cy + 118, w: 72, h: 72, kind: "pillar", alpha: 1 });
                 } else {
-                    walls.push({ x: cx + 118, y: cy - 190, w: 72, h: 72, kind: "pillar" });
-                    walls.push({ x: cx - 190, y: cy + 118, w: 72, h: 72, kind: "pillar" });
+                    walls.push({ x: cx + 118, y: cy - 190, w: 72, h: 72, kind: "pillar", alpha: 1 });
+                    walls.push({ x: cx - 190, y: cy + 118, w: 72, h: 72, kind: "pillar", alpha: 1 });
                 }
-                pots.push({ id: "pot_" + (potId++), x: rx + 76, y: ry + 84, r: 18, broken: false, gems: 35, style: "clay" });
-                pots.push({ id: "pot_" + (potId++), x: rx + sz - 76, y: ry + 84, r: 18, broken: false, gems: 35, style: "clay" });
+                pots.push({ id: "pot_" + (potId++), x: rx + 76, y: ry + 84, r: 18, broken: false, gems: 120, style: "clay" });
+                pots.push({ id: "pot_" + (potId++), x: rx + sz - 76, y: ry + 84, r: 18, broken: false, gems: 120, style: "clay" });
 
-                var count = 2 + Math.min(3, i);
-                for (var e = 0; e < count; e++) {
-                    var ang = (e / count) * Math.PI * 2 + 0.4;
+                var squad = desertRoomSquads[Math.min(desertRoomSquads.length - 1, i - 1)];
+                for (var e = 0; e < squad.length; e++) {
+                    var ang = (e / squad.length) * Math.PI * 2 + 0.35;
+                    var distRad = (squad[e].indexOf("Archer") !== -1 || squad[e].indexOf("Shaman") !== -1) ? 155 : 105;
                     encounters.push({
                         roomIdx: i,
-                        x: Math.round(cx + Math.cos(ang) * 110),
-                        y: Math.round(cy + Math.sin(ang) * 110),
-                        type: "Dungeon Goblin"
+                        x: Math.round(cx + Math.cos(ang) * distRad),
+                        y: Math.round(cy + Math.sin(ang) * distRad),
+                        type: squad[e]
                     });
                 }
             } else {
-                // Boss Room — 4 corner pillars + ornate floor mark + Charlie Warlord of the Sands!
-                bossRoom = { x: rx, y: ry, w: sz, h: sz, cx: cx, cy: cy };
-                walls.push({ x: rx + 130, y: ry + 130, w: 78, h: 78, kind: "pillar" });
-                walls.push({ x: rx + sz - 208, y: ry + 130, w: 78, h: 78, kind: "pillar" });
-                walls.push({ x: rx + 130, y: ry + sz - 208, w: 78, h: 78, kind: "pillar" });
-                walls.push({ x: rx + sz - 208, y: ry + sz - 208, w: 78, h: 78, kind: "pillar" });
-                decor.push({ type: "bossRug", x: cx, y: cy, size: 220, color: [165, 62, 42] });
-                pots.push({ id: "pot_" + (potId++), x: rx + 72, y: ry + 72, r: 20, broken: false, gems: 60, style: "clay" });
-                pots.push({ id: "pot_" + (potId++), x: rx + sz - 72, y: ry + 72, r: 20, broken: false, gems: 60, style: "clay" });
+                // Boss Sanctum — compute exact doorway barrier + place Charlie at the back!
+                var entrySide = (c.fromDir && c.fromDir.opp) ? c.fromDir.opp : "bottom";
+                var bossDoor = null;
+                if (entrySide === "bottom")      bossDoor = { x: cx - CORR_W / 2, y: ry + sz, w: CORR_W, h: T, kind: "boss_door", alpha: 1 };
+                else if (entrySide === "top")    bossDoor = { x: cx - CORR_W / 2, y: ry - T,  w: CORR_W, h: T, kind: "boss_door", alpha: 1 };
+                else if (entrySide === "left")   bossDoor = { x: rx - T,          y: cy - CORR_W / 2, w: T, h: CORR_W, kind: "boss_door", alpha: 1 };
+                else if (entrySide === "right")  bossDoor = { x: rx + sz,         y: cy - CORR_W / 2, w: T, h: CORR_W, kind: "boss_door", alpha: 1 };
 
-                encounters.push({ roomIdx: i, x: cx - 150, y: cy - 80, type: "Dungeon Goblin" });
-                encounters.push({ roomIdx: i, x: cx + 150, y: cy - 80, type: "Dungeon Goblin" });
-                encounters.push({ roomIdx: i, x: cx, y: cy, type: "Dungeon Goblin Boss" });
+                bossRoom = { x: rx, y: ry, w: sz, h: sz, cx: cx, cy: cy, entrySide: entrySide, door: bossDoor };
+                walls.push({ x: rx + 130, y: ry + 130, w: 78, h: 78, kind: "pillar", alpha: 1 });
+                walls.push({ x: rx + sz - 208, y: ry + 130, w: 78, h: 78, kind: "pillar", alpha: 1 });
+                walls.push({ x: rx + 130, y: ry + sz - 208, w: 78, h: 78, kind: "pillar", alpha: 1 });
+                walls.push({ x: rx + sz - 208, y: ry + sz - 208, w: 78, h: 78, kind: "pillar", alpha: 1 });
+                decor.push({ type: "bossRug", x: cx, y: cy, size: 220, color: [165, 62, 42] });
+                pots.push({ id: "pot_" + (potId++), x: rx + 72, y: ry + 72, r: 20, broken: false, gems: 180, style: "clay" });
+                pots.push({ id: "pot_" + (potId++), x: rx + sz - 72, y: ry + 72, r: 20, broken: false, gems: 180, style: "clay" });
+
+                // Charlie waits at the back of the sanctum opposite the doorway!
+                var backDx = c.fromDir ? c.fromDir.dx : 0;
+                var backDy = c.fromDir ? c.fromDir.dy : -1;
+                var perpDx = -backDy;
+                var perpDy = backDx;
+                var charlieX = Math.round(cx + backDx * 210);
+                var charlieY = Math.round(cy + backDy * 210);
+
+                encounters.push({ roomIdx: i, x: Math.round(charlieX + perpDx * 155 - backDx * 55), y: Math.round(charlieY + perpDy * 155 - backDy * 55), type: "Dungeon Raider" });
+                encounters.push({ roomIdx: i, x: Math.round(charlieX - perpDx * 155 - backDx * 55), y: Math.round(charlieY - perpDy * 155 - backDy * 55), type: "Dungeon Goblin Shaman" });
+                encounters.push({ roomIdx: i, x: charlieX, y: charlieY, type: "Dungeon Goblin Boss" });
             }
         }
 
         return {
             name: "Desert Dungeon",
             seed: seed,
+            bossEngaged: false,
             theme: {
                 bg: [58, 42, 28],
                 floor: [176, 138, 84],
@@ -280,17 +297,15 @@
         var walls = [];
         addRoomWithOpenings(walls, rx, ry, W, H, {}, T);
 
-        // Sculpted rocky-ice cavern corner outcrops (gives organic cave silhouette!)
-        walls.push({ x: rx, y: ry, w: 220, h: 170, kind: "wall" });
-        walls.push({ x: rx + W - 220, y: ry, w: 220, h: 170, kind: "wall" });
-        walls.push({ x: rx, y: ry + H - 170, w: 220, h: 170, kind: "wall" });
-        walls.push({ x: rx + W - 220, y: ry + H - 170, w: 220, h: 170, kind: "wall" });
+        walls.push({ x: rx, y: ry, w: 220, h: 170, kind: "wall", alpha: 1 });
+        walls.push({ x: rx + W - 220, y: ry, w: 220, h: 170, kind: "wall", alpha: 1 });
+        walls.push({ x: rx, y: ry + H - 170, w: 220, h: 170, kind: "wall", alpha: 1 });
+        walls.push({ x: rx + W - 220, y: ry + H - 170, w: 220, h: 170, kind: "wall", alpha: 1 });
 
-        // 4 Symmetrical Glacial Ice Pillars for dodging & cover
-        walls.push({ x: -390, y: -280, w: 92, h: 92, kind: "pillar" });
-        walls.push({ x:  298, y: -280, w: 92, h: 92, kind: "pillar" });
-        walls.push({ x: -390, y:  188, w: 92, h: 92, kind: "pillar" });
-        walls.push({ x:  298, y:  188, w: 92, h: 92, kind: "pillar" });
+        walls.push({ x: -390, y: -280, w: 92, h: 92, kind: "pillar", alpha: 1 });
+        walls.push({ x:  298, y: -280, w: 92, h: 92, kind: "pillar", alpha: 1 });
+        walls.push({ x: -390, y:  188, w: 92, h: 92, kind: "pillar", alpha: 1 });
+        walls.push({ x:  298, y:  188, w: 92, h: 92, kind: "pillar", alpha: 1 });
 
         var decor = [
             { type: "iceLake", x: 0, y: 0, size: 280 },
@@ -303,15 +318,13 @@
         ];
 
         var pots = [
-            { id: "ice_1", x: -560, y: -120, r: 19, broken: false, gems: 80, style: "ice" },
-            { id: "ice_2", x:  560, y: -120, r: 19, broken: false, gems: 80, style: "ice" },
-            { id: "ice_3", x: -560, y:  120, r: 19, broken: false, gems: 80, style: "ice" },
-            { id: "ice_4", x:  560, y:  120, r: 19, broken: false, gems: 80, style: "ice" }
+            { id: "ice_1", x: -560, y: -120, r: 19, broken: false, gems: 320, style: "ice" },
+            { id: "ice_2", x:  560, y: -120, r: 19, broken: false, gems: 320, style: "ice" },
+            { id: "ice_3", x: -560, y:  120, r: 19, broken: false, gems: 320, style: "ice" },
+            { id: "ice_4", x:  560, y:  120, r: 19, broken: false, gems: 320, style: "ice" }
         ];
 
-        // 4 Escalating Waves before & including Timothy the Frost Yeti King
         var waves = [
-            // Wave 1: Frost Vanguard
             [
                 { x: -540, y: -260, type: "Dungeon Yeti" },
                 { x:  540, y: -260, type: "Dungeon Yeti" },
@@ -320,7 +333,6 @@
                 { x:  0,   y: -440, type: "Dungeon Snowman" },
                 { x:  0,   y:  440, type: "Dungeon Snowman" }
             ],
-            // Wave 2: Blizzard Pack
             [
                 { x: -640, y:    0, type: "Dungeon Yeti" },
                 { x:  640, y:    0, type: "Dungeon Yeti" },
@@ -332,7 +344,6 @@
                 { x: -560, y:  320, type: "Dungeon Snowman" },
                 { x:  560, y:  320, type: "Dungeon Snowman" }
             ],
-            // Wave 3: Glacial Onslaught
             [
                 { x: -620, y: -200, type: "Dungeon Yeti" },
                 { x:  620, y: -200, type: "Dungeon Yeti" },
@@ -345,7 +356,6 @@
                 { x:  0,   y: -480, type: "Dungeon Snowman" },
                 { x:  0,   y:  480, type: "Dungeon Snowman" }
             ],
-            // Wave 4: BOSS WAVE — Timothy, Frost Yeti King
             [
                 { x:    0, y: -220, type: "Dungeon Yeti Boss" },
                 { x: -460, y: -340, type: "Dungeon Snowman" },
@@ -356,6 +366,7 @@
         return {
             name: "Snow Dungeon",
             seed: seed,
+            bossEngaged: true,
             theme: {
                 bg: [28, 40, 58],
                 floor: [184, 210, 228],
@@ -387,7 +398,6 @@
         var BOUGH_W = 240;
         var T = 64;
 
-        // Shuffle which branch (left=-1, center=0, right=+1) leads to the Heart of the Tree!
         var branchOrder = [-1, 0, 1];
         for (var k = branchOrder.length - 1; k > 0; k--) {
             var sw = Math.floor(rng() * (k + 1));
@@ -395,18 +405,14 @@
             branchOrder[k] = branchOrder[sw];
             branchOrder[sw] = tmp;
         }
-        var heartBranch = branchOrder[0]; // True path to the Heart of the Tree
-        var sideBranchA = branchOrder[1]; // Treasure glade branch
-        var sideBranchB = branchOrder[2]; // Deep ambush + treasure branch
+        var heartBranch = branchOrder[0];
+        var sideBranchA = branchOrder[1];
 
-        // Build tree graph of nodes: { id, gx, gy, kind, openings, parentId }
         var nodes = [
             { id: "root", gx: 0, gy: 0,  kind: "start", openings: { top: { width: BOUGH_W } } },
             { id: "fork", gx: 0, gy: -1, kind: "fork",  openings: { bottom: { width: BOUGH_W } } }
         ];
 
-        // Connect 3 branches off the main trunk fork (0, -1):
-        // Left (-1, -1), Top/Center (0, -2), Right (1, -1)
         function addBranchNode(id, gx, gy, kind, fromNode, sideFrom, sideTo) {
             fromNode.openings[sideFrom] = { width: BOUGH_W };
             var n = { id: id, gx: gx, gy: gy, kind: kind, openings: {}, parent: fromNode, sideFrom: sideFrom };
@@ -426,14 +432,11 @@
             var br = branches[b];
             if (br.tag === heartBranch) {
                 var mid = addBranchNode("heart_mid", br.gx, br.gy, "bough", forkNode, br.sideFrom, br.sideTo);
-                var heart = addBranchNode("heart", br.gx + br.nextDx, br.gy + br.nextDy, "boss", mid, br.nextFrom, br.nextTo);
-                // If center branch, heart is at (0, -3); if left/right, heart is at (±1, -2) — guaranteed non-overlapping!
-                void heart;
+                addBranchNode("heart", br.gx + br.nextDx, br.gy + br.nextDy, "boss", mid, br.nextFrom, br.nextTo);
             } else if (br.tag === sideBranchA) {
                 addBranchNode("glade_a", br.gx, br.gy, "glade", forkNode, br.sideFrom, br.sideTo);
             } else {
                 var sb = addBranchNode("glade_b", br.gx, br.gy, "bough", forkNode, br.sideFrom, br.sideTo);
-                // Add an outer canopy nook on the second side branch
                 var outSide = br.tag === -1 ? "left" : (br.tag === 1 ? "right" : "top");
                 var outOpp  = br.tag === -1 ? "right" : (br.tag === 1 ? "left" : "bottom");
                 var outDx   = br.tag === -1 ? -1 : (br.tag === 1 ? 1 : 0);
@@ -450,7 +453,6 @@
         var potId = 1;
         var bossRoom = null;
 
-        // First attach coordinates & sizes to each node
         for (var i = 0; i < nodes.length; i++) {
             var nd = nodes[i];
             nd.sz = nd.kind === "boss" ? HEART_S : ROOM_S;
@@ -473,7 +475,6 @@
             if (nd.openings.right)  opSpec.right  = { center: nd.cy, width: BOUGH_W };
             addRoomWithOpenings(walls, rx, ry, sz, sz, opSpec, T);
 
-            // Connect bough walkway from parent
             if (nd.parent) {
                 var par = nd.parent;
                 if (nd.gx > par.gx) {
@@ -484,12 +485,10 @@
                     addCorridor(walkRects, walls, nd.cx, nd.cy + sz / 2, par.cx, par.cy - par.sz / 2, BOUGH_W, T);
                 }
             } else if (nd.id === "fork") {
-                // Connect root -> fork
                 var root = nodes[0];
                 addCorridor(walkRects, walls, nd.cx, nd.cy + sz / 2, root.cx, root.cy - root.sz / 2, BOUGH_W, T);
             }
 
-            // Canopy leaf clusters & spirit lanterns around every tree room
             decor.push({ type: "lantern", x: rx + 36, y: ry + 36, color: [72, 235, 145] });
             decor.push({ type: "lantern", x: rx + sz - 36, y: ry + 36, color: [72, 235, 145] });
             decor.push({ type: "lantern", x: rx + 36, y: ry + sz - 36, color: [72, 235, 145] });
@@ -500,37 +499,39 @@
                 encounters.push({ roomIdx: i, x: nd.cx - 110, y: nd.cy - 60, type: "Dungeon Elf Warrior" });
                 encounters.push({ roomIdx: i, x: nd.cx + 110, y: nd.cy - 60, type: "Dungeon Elf" });
             } else if (nd.kind === "bough") {
-                walls.push({ x: nd.cx - 165, y: nd.cy - 165, w: 68, h: 68, kind: "pillar" });
-                walls.push({ x: nd.cx + 97,  y: nd.cy + 97,  w: 68, h: 68, kind: "pillar" });
+                walls.push({ x: nd.cx - 165, y: nd.cy - 165, w: 68, h: 68, kind: "pillar", alpha: 1 });
+                walls.push({ x: nd.cx + 97,  y: nd.cy + 97,  w: 68, h: 68, kind: "pillar", alpha: 1 });
                 encounters.push({ roomIdx: i, x: nd.cx - 90, y: nd.cy + 40, type: "Dungeon Elf Warrior" });
                 encounters.push({ roomIdx: i, x: nd.cx + 90, y: nd.cy - 40, type: "Dungeon Elf Warrior" });
                 encounters.push({ roomIdx: i, x: nd.cx,      y: nd.cy - 110, type: "Dungeon Elf" });
-                pots.push({ id: "sap_" + (potId++), x: rx + 82, y: ry + 82, r: 19, broken: false, gems: 180, style: "sap" });
+                pots.push({ id: "sap_" + (potId++), x: rx + 82, y: ry + 82, r: 19, broken: false, gems: 650, style: "sap" });
             } else if (nd.kind === "glade") {
-                // Rewarding dead-end canopy glade with treasure sap urns & small elf guard
                 decor.push({ type: "treeGlade", x: nd.cx, y: nd.cy, size: 120 });
-                pots.push({ id: "sap_" + (potId++), x: nd.cx - 70, y: nd.cy - 50, r: 21, broken: false, gems: 260, style: "sap" });
-                pots.push({ id: "sap_" + (potId++), x: nd.cx + 70, y: nd.cy - 50, r: 21, broken: false, gems: 260, style: "sap" });
-                pots.push({ id: "sap_" + (potId++), x: nd.cx,      y: nd.cy + 65, r: 21, broken: false, gems: 260, style: "sap" });
+                pots.push({ id: "sap_" + (potId++), x: nd.cx - 70, y: nd.cy - 50, r: 21, broken: false, gems: 900, style: "sap" });
+                pots.push({ id: "sap_" + (potId++), x: nd.cx + 70, y: nd.cy - 50, r: 21, broken: false, gems: 900, style: "sap" });
+                pots.push({ id: "sap_" + (potId++), x: nd.cx,      y: nd.cy + 65, r: 21, broken: false, gems: 900, style: "sap" });
                 encounters.push({ roomIdx: i, x: nd.cx - 110, y: nd.cy + 90, type: "Dungeon Elf" });
                 encounters.push({ roomIdx: i, x: nd.cx + 110, y: nd.cy + 90, type: "Dungeon Elf Warrior" });
             } else if (nd.kind === "boss") {
-                // HEART OF THE TREE CHAMBER!
-                bossRoom = { x: rx, y: ry, w: sz, h: sz, cx: nd.cx, cy: nd.cy };
+                bossRoom = {
+                    x: rx, y: ry, w: sz, h: sz, cx: nd.cx, cy: nd.cy,
+                    door: { x: nd.cx - BOUGH_W / 2, y: ry + sz, w: BOUGH_W, h: T, kind: "boss_door", alpha: 1 }
+                };
                 decor.push({ type: "treeHeart", x: nd.cx, y: nd.cy, size: 220 });
-                walls.push({ x: rx + 135, y: ry + 135, w: 74, h: 74, kind: "pillar" });
-                walls.push({ x: rx + sz - 209, y: ry + 135, w: 74, h: 74, kind: "pillar" });
-                walls.push({ x: rx + 135, y: ry + sz - 209, w: 74, h: 74, kind: "pillar" });
-                walls.push({ x: rx + sz - 209, y: ry + sz - 209, w: 74, h: 74, kind: "pillar" });
+                walls.push({ x: rx + 135, y: ry + 135, w: 74, h: 74, kind: "pillar", alpha: 1 });
+                walls.push({ x: rx + sz - 209, y: ry + 135, w: 74, h: 74, kind: "pillar", alpha: 1 });
+                walls.push({ x: rx + 135, y: ry + sz - 209, w: 74, h: 74, kind: "pillar", alpha: 1 });
+                walls.push({ x: rx + sz - 209, y: ry + sz - 209, w: 74, h: 74, kind: "pillar", alpha: 1 });
                 encounters.push({ roomIdx: i, x: nd.cx - 180, y: nd.cy - 100, type: "Dungeon Elf" });
                 encounters.push({ roomIdx: i, x: nd.cx + 180, y: nd.cy - 100, type: "Dungeon Elf" });
-                encounters.push({ roomIdx: i, x: nd.cx, y: nd.cy, type: "Dungeon Elf Boss" });
+                encounters.push({ roomIdx: i, x: nd.cx, y: nd.cy - 140, type: "Dungeon Elf Boss" });
             }
         }
 
         return {
             name: "Elf Dungeon",
             seed: seed,
+            bossEngaged: false,
             theme: {
                 bg: [16, 44, 24],
                 floor: [96, 70, 44],
@@ -562,71 +563,60 @@
         var pots = [];
         var encounters = [];
 
-        // Platform 0: Basalt Landing (0, 0), 540x500
         var p0 = { x: -270, y: -250, w: 540, h: 500 };
         walkRects.push({ x: p0.x, y: p0.y, w: p0.w, h: p0.h, kind: "start", roomIdx: 0, cx: 0, cy: 0 });
         addRoomWithOpenings(walls, p0.x, p0.y, p0.w, p0.h, { top: { center: 0, width: 220 } }, T);
 
-        // Obsidian Bridge 1: y = -610 .. -250
         addCorridor(walkRects, walls, 0, -250, 0, -610, 220, T, "bridge");
         decor.push({ type: "brazier", x: -136, y: -430 });
         decor.push({ type: "brazier", x:  136, y: -430 });
 
-        // Platform 1: Forge Outpost Island, y = -1250 .. -610, x = -420 .. 420 (840x640)
         var p1 = { x: -420, y: -1250, w: 840, h: 640 };
         walkRects.push({ x: p1.x, y: p1.y, w: p1.w, h: p1.h, kind: "room", roomIdx: 1, cx: 0, cy: -930 });
-        // Twin northern bridge openings at x = -230 and x = +230!
-        walls.push({ x: p1.x - T, y: p1.y - T, w: (-230 - 95) - (p1.x - T), h: T, kind: "wall" });
-        walls.push({ x: -230 + 95, y: p1.y - T, w: (230 - 95) - (-230 + 95), h: T, kind: "wall" });
-        walls.push({ x: 230 + 95, y: p1.y - T, w: (p1.x + p1.w + T) - (230 + 95), h: T, kind: "wall" });
-        // Bottom opening at x = 0 (width 220)
-        walls.push({ x: p1.x - T, y: p1.y + p1.h, w: (-110) - (p1.x - T), h: T, kind: "wall" });
-        walls.push({ x: 110, y: p1.y + p1.h, w: (p1.x + p1.w + T) - 110, h: T, kind: "wall" });
-        walls.push({ x: p1.x - T, y: p1.y, w: T, h: p1.h, kind: "wall" });
-        walls.push({ x: p1.x + p1.w, y: p1.y, w: T, h: p1.h, kind: "wall" });
+        walls.push({ x: p1.x - T, y: p1.y - T, w: (-230 - 95) - (p1.x - T), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: -230 + 95, y: p1.y - T, w: (230 - 95) - (-230 + 95), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: 230 + 95, y: p1.y - T, w: (p1.x + p1.w + T) - (230 + 95), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: p1.x - T, y: p1.y + p1.h, w: (-110) - (p1.x - T), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: 110, y: p1.y + p1.h, w: (p1.x + p1.w + T) - 110, h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: p1.x - T, y: p1.y, w: T, h: p1.h, kind: "wall", alpha: 1 });
+        walls.push({ x: p1.x + p1.w, y: p1.y, w: T, h: p1.h, kind: "wall", alpha: 1 });
 
-        walls.push({ x: -200, y: -1000, w: 72, h: 72, kind: "pillar" });
-        walls.push({ x:  128, y: -1000, w: 72, h: 72, kind: "pillar" });
+        walls.push({ x: -200, y: -1000, w: 72, h: 72, kind: "pillar", alpha: 1 });
+        walls.push({ x:  128, y: -1000, w: 72, h: 72, kind: "pillar", alpha: 1 });
         decor.push({ type: "lavaVent", x: 0, y: -930, size: 70 });
-        pots.push({ id: "mag_1", x: -340, y: -710, r: 20, broken: false, gems: 320, style: "obsidian" });
-        pots.push({ id: "mag_2", x:  340, y: -710, r: 20, broken: false, gems: 320, style: "obsidian" });
+        pots.push({ id: "mag_1", x: -340, y: -710, r: 20, broken: false, gems: 1800, style: "obsidian" });
+        pots.push({ id: "mag_2", x:  340, y: -710, r: 20, broken: false, gems: 1800, style: "obsidian" });
         encounters.push({ roomIdx: 1, x: -210, y: -820, type: "Dungeon Molten Monster" });
         encounters.push({ roomIdx: 1, x:  210, y: -820, type: "Dungeon Molten Monster" });
         encounters.push({ roomIdx: 1, x:    0, y: -1100, type: "Dungeon Molten Monster" });
 
-        // Twin Split Obsidian Bridges over open glowing lava chasm (y = -1730 .. -1250)
         addCorridor(walkRects, walls, -230, -1250, -230, -1730, 190, T, "bridge");
         addCorridor(walkRects, walls,  230, -1250,  230, -1730, 190, T, "bridge");
         encounters.push({ roomIdx: 2, x: -230, y: -1490, type: "Dungeon Molten Monster" });
         encounters.push({ roomIdx: 2, x:  230, y: -1490, type: "Dungeon Molten Monster" });
 
-        // Platform 2: Caldera Vanguard Island (y = -2370 .. -1730, x = -440 .. 440, 880x640)
         var p2 = { x: -440, y: -2370, w: 880, h: 640 };
         walkRects.push({ x: p2.x, y: p2.y, w: p2.w, h: p2.h, kind: "room", roomIdx: 3, cx: 0, cy: -2050 });
-        // Top opening at x = 0 (width 260) leading to Boss Causeway
-        walls.push({ x: p2.x - T, y: p2.y - T, w: (-130) - (p2.x - T), h: T, kind: "wall" });
-        walls.push({ x: 130, y: p2.y - T, w: (p2.x + p2.w + T) - 130, h: T, kind: "wall" });
-        // Twin bottom bridge openings at x = -230 and x = +230
-        walls.push({ x: p2.x - T, y: p2.y + p2.h, w: (-230 - 95) - (p2.x - T), h: T, kind: "wall" });
-        walls.push({ x: -230 + 95, y: p2.y + p2.h, w: (230 - 95) - (-230 + 95), h: T, kind: "wall" });
-        walls.push({ x: 230 + 95, y: p2.y + p2.h, w: (p2.x + p2.w + T) - (230 + 95), h: T, kind: "wall" });
-        walls.push({ x: p2.x - T, y: p2.y, w: T, h: p2.h, kind: "wall" });
-        walls.push({ x: p2.x + p2.w, y: p2.y, w: T, h: p2.h, kind: "wall" });
+        walls.push({ x: p2.x - T, y: p2.y - T, w: (-130) - (p2.x - T), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: 130, y: p2.y - T, w: (p2.x + p2.w + T) - 130, h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: p2.x - T, y: p2.y + p2.h, w: (-230 - 95) - (p2.x - T), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: -230 + 95, y: p2.y + p2.h, w: (230 - 95) - (-230 + 95), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: 230 + 95, y: p2.y + p2.h, w: (p2.x + p2.w + T) - (230 + 95), h: T, kind: "wall", alpha: 1 });
+        walls.push({ x: p2.x - T, y: p2.y, w: T, h: p2.h, kind: "wall", alpha: 1 });
+        walls.push({ x: p2.x + p2.w, y: p2.y, w: T, h: p2.h, kind: "wall", alpha: 1 });
 
-        walls.push({ x: -36, y: -2090, w: 72, h: 72, kind: "pillar" });
-        pots.push({ id: "mag_3", x: -350, y: -2280, r: 20, broken: false, gems: 420, style: "obsidian" });
-        pots.push({ id: "mag_4", x:  350, y: -2280, r: 20, broken: false, gems: 420, style: "obsidian" });
+        walls.push({ x: -36, y: -2090, w: 72, h: 72, kind: "pillar", alpha: 1 });
+        pots.push({ id: "mag_3", x: -350, y: -2280, r: 20, broken: false, gems: 2400, style: "obsidian" });
+        pots.push({ id: "mag_4", x:  350, y: -2280, r: 20, broken: false, gems: 2400, style: "obsidian" });
         encounters.push({ roomIdx: 3, x: -220, y: -2050, type: "Dungeon Molten Monster" });
         encounters.push({ roomIdx: 3, x:  220, y: -2050, type: "Dungeon Molten Monster" });
         encounters.push({ roomIdx: 3, x: -120, y: -2200, type: "Dungeon Molten Monster" });
         encounters.push({ roomIdx: 3, x:  120, y: -2200, type: "Dungeon Molten Monster" });
 
-        // Grand Obsidian Causeway to Boss Core (y = -2750 .. -2370)
         addCorridor(walkRects, walls, 0, -2370, 0, -2750, 260, T, "bridge");
         decor.push({ type: "brazier", x: -158, y: -2560 });
         decor.push({ type: "brazier", x:  158, y: -2560 });
 
-        // Platform 3: THE MAGMA CORE BOSS ARENA (1060x980)
         var bw = 1060;
         var bh = 980;
         var bx = -bw / 2;
@@ -636,11 +626,10 @@
         walkRects.push({ x: bx, y: by, w: bw, h: bh, kind: "boss", roomIdx: 4, cx: bcx, cy: bcy });
         addRoomWithOpenings(walls, bx, by, bw, bh, { bottom: { center: 0, width: 260 } }, T);
 
-        // 4 Obsidian corner monoliths
-        walls.push({ x: bx + 135, y: by + 135, w: 82, h: 82, kind: "pillar" });
-        walls.push({ x: bx + bw - 217, y: by + 135, w: 82, h: 82, kind: "pillar" });
-        walls.push({ x: bx + 135, y: by + bh - 217, w: 82, h: 82, kind: "pillar" });
-        walls.push({ x: bx + bw - 217, y: by + bh - 217, w: 82, h: 82, kind: "pillar" });
+        walls.push({ x: bx + 135, y: by + 135, w: 82, h: 82, kind: "pillar", alpha: 1 });
+        walls.push({ x: bx + bw - 217, y: by + 135, w: 82, h: 82, kind: "pillar", alpha: 1 });
+        walls.push({ x: bx + 135, y: by + bh - 217, w: 82, h: 82, kind: "pillar", alpha: 1 });
+        walls.push({ x: bx + bw - 217, y: by + bh - 217, w: 82, h: 82, kind: "pillar", alpha: 1 });
         decor.push({ type: "magmaCore", x: bcx, y: bcy, size: 230 });
         decor.push({ type: "brazier", x: bx + 44, y: by + 44 });
         decor.push({ type: "brazier", x: bx + bw - 44, y: by + 44 });
@@ -649,11 +638,12 @@
 
         encounters.push({ roomIdx: 4, x: bcx - 200, y: bcy - 120, type: "Dungeon Molten Monster" });
         encounters.push({ roomIdx: 4, x: bcx + 200, y: bcy - 120, type: "Dungeon Molten Monster" });
-        encounters.push({ roomIdx: 4, x: bcx, y: bcy, type: "Dungeon Molten Boss" });
+        encounters.push({ roomIdx: 4, x: bcx, y: bcy - 160, type: "Dungeon Molten Boss" });
 
         return {
             name: "Molten Dungeon",
             seed: seed,
+            bossEngaged: false,
             isLavaWorld: true,
             theme: {
                 bg: [224, 72, 16],
@@ -665,7 +655,10 @@
                 accent: [255, 110, 25]
             },
             spawn: { x: 0, y: 0 },
-            bossRoom: { x: bx, y: by, w: bw, h: bh, cx: bcx, cy: bcy },
+            bossRoom: {
+                x: bx, y: by, w: bw, h: bh, cx: bcx, cy: bcy,
+                door: { x: -130, y: by + bh, w: 260, h: T, kind: "boss_door", alpha: 1 }
+            },
             walkRects: walkRects,
             walls: walls,
             decor: decor,
@@ -685,7 +678,7 @@
     }
 
     // =========================================================
-    // 5. BOSS UNIQUE ATTACK PATTERN GENERATOR (SHARED BY SERVER & SOLO)
+    // 5. BOSS UNIQUE ATTACK PATTERN GENERATOR (EXPONENTIAL SCALING + STAND STILL LOCK!)
     // =========================================================
     function createBossAttackPattern(boss, targets, patternIdx, nowMs) {
         var enraged = boss.hp < boss.maxHp * 0.5;
@@ -699,7 +692,6 @@
         if (boss.type === "Dungeon Goblin Boss") {
             var pat = patternIdx % 3;
             if (pat === 0) {
-                // Pattern 1: SAND CHARGE (Red Line -> High-speed charge!)
                 var len = 430;
                 var dur = Math.round(860 * speedMult);
                 telegraphs.push({
@@ -709,21 +701,19 @@
                     y2: boss.y + Math.sin(angToTarget) * len,
                     width: 64,
                     durationMs: dur,
-                    dmg: 85, kb: 16, style: "sand"
+                    dmg: 1050, kb: 10, style: "sand"
                 });
-                dashPlan = { delayMs: dur - 60, aX: Math.cos(angToTarget) * 26, aY: Math.sin(angToTarget) * 26 };
+                dashPlan = { delayMs: dur - 60, aX: Math.cos(angToTarget) * 24, aY: Math.sin(angToTarget) * 24 };
             } else if (pat === 1) {
-                // Pattern 2: CLEAVER SLAM (Red Circle around Charlie!)
                 var dur = Math.round(900 * speedMult);
                 telegraphs.push({
                     shape: "circle",
                     x: boss.x, y: boss.y,
                     radius: enraged ? 205 : 175,
                     durationMs: dur,
-                    dmg: 95, kb: 18, style: "sand"
+                    dmg: 1150, kb: 11, style: "sand"
                 });
             } else {
-                // Pattern 3: DESERT CROSS-SLASH (4 Intersecting Red Lines!)
                 var dur = Math.round(960 * speedMult);
                 var baseA = enraged ? angToTarget : (angToTarget + Math.PI / 4);
                 for (var k = 0; k < 4; k++) {
@@ -735,14 +725,13 @@
                         y2: boss.y + Math.sin(a) * 390,
                         width: 48,
                         durationMs: dur,
-                        dmg: 78, kb: 14, style: "sand"
+                        dmg: 960, kb: 9, style: "sand"
                     });
                 }
             }
         } else if (boss.type === "Dungeon Yeti Boss") {
             var pat = patternIdx % 3;
             if (pat === 0) {
-                // Pattern 1: AVALANCHE DROP (5-6 Red Circles across Cavern!)
                 var dur = Math.round(980 * speedMult);
                 var count = enraged ? 7 : 5;
                 for (var k = 0; k < count; k++) {
@@ -753,11 +742,10 @@
                         x: Math.round(tx), y: Math.round(ty),
                         radius: 98,
                         durationMs: dur,
-                        dmg: 145, kb: 16, style: "ice"
+                        dmg: 3600, kb: 10, style: "ice"
                     });
                 }
             } else if (pat === 1) {
-                // Pattern 2: GLACIAL FISSURE LANES (2-3 Wide Red Rectangles!)
                 var dur = Math.round(1020 * speedMult);
                 var lanes = enraged ? 3 : 2;
                 for (var k = 0; k < lanes; k++) {
@@ -770,25 +758,23 @@
                         height: 98,
                         angle: a,
                         durationMs: dur,
-                        dmg: 155, kb: 18, style: "ice"
+                        dmg: 4000, kb: 11, style: "ice"
                     });
                 }
             } else {
-                // Pattern 3: FROST NOVA + RADIAL SNOWBALL SPIRAL!
                 var dur = Math.round(880 * speedMult);
                 telegraphs.push({
                     shape: "circle",
                     x: boss.x, y: boss.y,
                     radius: 205,
                     durationMs: dur,
-                    dmg: 140, kb: 20, style: "ice"
+                    dmg: 3500, kb: 12, style: "ice"
                 });
                 volleyPlan = { delayMs: dur, count: enraged ? 12 : 8, projType: "snowball2", baseAngle: angToTarget };
             }
         } else if (boss.type === "Dungeon Elf Boss") {
             var pat = patternIdx % 3;
             if (pat === 0) {
-                // Pattern 1: ROOT ERUPTION (3 Crisscrossing Red Rectangles!)
                 var dur = Math.round(980 * speedMult);
                 for (var k = 0; k < 3; k++) {
                     var a = angToTarget + (k - 1) * (Math.PI / 3);
@@ -800,11 +786,10 @@
                         height: 86,
                         angle: a,
                         durationMs: dur,
-                        dmg: 225, kb: 16, style: "root"
+                        dmg: 9600, kb: 10, style: "root"
                     });
                 }
             } else if (pat === 1) {
-                // Pattern 2: SPIRIT BEAM CONVERGENCE (2-3 Thick Red Lines + Arrow Burst!)
                 var dur = Math.round(900 * speedMult);
                 var beams = enraged ? 3 : 2;
                 for (var k = 0; k < beams; k++) {
@@ -816,19 +801,18 @@
                         y2: boss.y + Math.sin(a) * 620,
                         width: 54,
                         durationMs: dur,
-                        dmg: 240, kb: 15, style: "root"
+                        dmg: 10400, kb: 10, style: "root"
                     });
                 }
                 volleyPlan = { delayMs: dur, count: enraged ? 10 : 6, projType: "elf arrow", baseAngle: angToTarget };
             } else {
-                // Pattern 3: HEART OF THE TREE PULSE (Center Nova + 4 Orbital Circles!)
                 var dur = Math.round(960 * speedMult);
                 telegraphs.push({
                     shape: "circle",
                     x: boss.x, y: boss.y,
                     radius: 215,
                     durationMs: dur,
-                    dmg: 230, kb: 18, style: "root"
+                    dmg: 10000, kb: 11, style: "root"
                 });
                 for (var k = 0; k < 4; k++) {
                     var a = angToTarget + k * (Math.PI / 2);
@@ -838,14 +822,13 @@
                         y: Math.round(boss.y + Math.sin(a) * 320),
                         radius: 118,
                         durationMs: dur + 220,
-                        dmg: 215, kb: 15, style: "root"
+                        dmg: 9200, kb: 10, style: "root"
                     });
                 }
             }
         } else if (boss.type === "Dungeon Molten Boss") {
             var pat = patternIdx % 3;
             if (pat === 0) {
-                // Pattern 1: METEOR SHOWER (6-8 Red Circles across Magma Core!)
                 var dur = Math.round(920 * speedMult);
                 var count = enraged ? 8 : 6;
                 for (var k = 0; k < count; k++) {
@@ -856,11 +839,10 @@
                         x: Math.round(tx), y: Math.round(ty),
                         radius: 108,
                         durationMs: dur,
-                        dmg: 380, kb: 18, style: "magma"
+                        dmg: 28000, kb: 11, style: "magma"
                     });
                 }
             } else if (pat === 1) {
-                // Pattern 2: LAVA CROSS TRENCHES (Giant Red + / X Rectangles!)
                 var dur = Math.round(1040 * speedMult);
                 var baseA = (patternIdx % 2 === 0) ? 0 : (Math.PI / 4);
                 for (var k = 0; k < 2; k++) {
@@ -871,11 +853,10 @@
                         height: 112,
                         angle: baseA + k * (Math.PI / 2),
                         durationMs: dur,
-                        dmg: 420, kb: 20, style: "magma"
+                        dmg: 31000, kb: 12, style: "magma"
                     });
                 }
             } else {
-                // Pattern 3: OBSIDIAN CHARGE SLAM (Red Line + Giant End Impact Circle!)
                 var dur = Math.round(920 * speedMult);
                 var distLen = 400;
                 var endX = boss.x + Math.cos(angToTarget) * distLen;
@@ -886,43 +867,266 @@
                     x2: endX, y2: endY,
                     width: 68,
                     durationMs: dur,
-                    dmg: 360, kb: 16, style: "magma"
+                    dmg: 27000, kb: 10, style: "magma"
                 });
                 telegraphs.push({
                     shape: "circle",
                     x: Math.round(endX), y: Math.round(endY),
                     radius: 190,
                     durationMs: dur + 120,
-                    dmg: 440, kb: 22, style: "magma"
+                    dmg: 33000, kb: 13, style: "magma"
                 });
-                dashPlan = { delayMs: dur - 80, aX: Math.cos(angToTarget) * 28, aY: Math.sin(angToTarget) * 28 };
+                dashPlan = { delayMs: dur - 80, aX: Math.cos(angToTarget) * 26, aY: Math.sin(angToTarget) * 26 };
                 volleyPlan = { delayMs: dur + 120, count: enraged ? 10 : 6, projType: "fireBall 1", baseAngle: angToTarget };
             }
         }
 
+        var maxTelegraphDurationMs = 0;
         for (var i = 0; i < telegraphs.length; i++) {
             telegraphs[i].bossId = boss.id || "solo_boss";
             telegraphs[i].createdAt = nowMs;
+            if ((telegraphs[i].durationMs || 0) > maxTelegraphDurationMs) {
+                maxTelegraphDurationMs = telegraphs[i].durationMs;
+            }
         }
-        return { telegraphs: telegraphs, dashPlan: dashPlan, volleyPlan: volleyPlan };
+
+        // ALL 4 Bosses stand still & play attack windup while telegraphing!
+        var lockMs = (maxTelegraphDurationMs || 900) + 250;
+        boss.actionLockUntil = nowMs + lockMs;
+
+        return { telegraphs: telegraphs, dashPlan: dashPlan, volleyPlan: volleyPlan, actionLockMs: lockMs };
     }
 
     exports.buildDungeonLayout = buildDungeonLayout;
     exports.createBossAttackPattern = createBossAttackPattern;
 
     // =========================================================
-    // 6. BROWSER-ONLY DUNGEON RENDERER, POTS & TELEGRAPH ENGINE
+    // 6. BROWSER-ONLY DUNGEON RENDERER, POTS, COINS, TRANSPARENT WALLS & BOSS TRIGGER
     // =========================================================
     if (typeof window !== "undefined") {
         var activeDungeon = null;
         var activeTelegraphs = [];
+        var dungeonCoinDrops = [];
+        var bossEntryBanner = null;
         var activeWaveInfo = { current: 1, total: 1 };
         var soloWaveIndex = 0;
         var soloBossState = { nextAttackAt: 0, patternIdx: 0, pendingDash: null, pendingVolley: null };
 
+        function _dungHasManaShield(p) {
+            if (!p) return false;
+            if (typeof hasPlayerArtifactPassive === "function") {
+                try { if (hasPlayerArtifactPassive(p, "mana_shield")) return true; } catch (e) {}
+            }
+            if (typeof getPlayerArtifactBonuses === "function") {
+                try {
+                    var ab = getPlayerArtifactBonuses(p);
+                    if (ab && (ab.manaShield || ab.passive === "mana_shield" || (ab.passives && ab.passives.mana_shield))) return true;
+                } catch (e) {}
+            }
+            var pools = [];
+            if (Array.isArray(p.artifactSlots)) pools = pools.concat(p.artifactSlots);
+            else if (p.artifactSlots && typeof p.artifactSlots === "object") {
+                for (var ak in p.artifactSlots) pools.push(p.artifactSlots[ak]);
+            }
+            if (Array.isArray(p.artifacts)) pools = pools.concat(p.artifacts);
+            else if (p.artifacts && typeof p.artifacts === "object") {
+                for (var ak2 in p.artifacts) pools.push(p.artifacts[ak2]);
+            }
+            if (p.equippedArtifact) pools.push(p.equippedArtifact);
+            if (p.armorSlots && p.armorSlots.artifact) pools.push(p.armorSlots.artifact);
+            for (var i = 0; i < pools.length; i++) {
+                var slot = pools[i];
+                if (!slot) continue;
+                if (typeof slot === "object" && slot.passive === "mana_shield") return true;
+                var id = typeof slot === "string" ? slot : slot.id;
+                if (!id) continue;
+                if (id === "Mana Shield Ring") return true;
+                if (typeof ARTIFACT_STATS !== "undefined" && ARTIFACT_STATS && ARTIFACT_STATS[id] && ARTIFACT_STATS[id].passive === "mana_shield") return true;
+                if (typeof ARTIFACT_DEFS !== "undefined" && ARTIFACT_DEFS && ARTIFACT_DEFS[id] && ARTIFACT_DEFS[id].passive === "mana_shield") return true;
+            }
+            return false;
+        }
+
+        function triggerBossEntryBanner(dungeonName) {
+            var now = Date.now();
+            var title = "Charlie, Warlord of the Sands";
+            var sub = "BOSS SANCTUM SEALED";
+            var accent = [242, 176, 52];
+            if (dungeonName === "Snow Dungeon") {
+                title = "Timothy, Frost Yeti King";
+                sub = "FINAL CAVERN WAVE";
+                accent = [105, 220, 255];
+            } else if (dungeonName === "Elf Dungeon") {
+                title = "Elder Tree Guardian";
+                sub = "HEART OF THE TREE";
+                accent = [64, 236, 145];
+            } else if (dungeonName === "Molten Dungeon") {
+                title = "Gabe, Magma Sovereign";
+                sub = "THE MAGMA CORE";
+                accent = [255, 118, 32];
+            }
+            bossEntryBanner = {
+                title: title,
+                sub: sub,
+                accent: accent,
+                createdAt: now,
+                expiresAt: now + 3400
+            };
+        }
+
+        function drawBossEntryBanner(now) {
+            if (!bossEntryBanner || now >= bossEntryBanner.expiresAt) {
+                bossEntryBanner = null;
+                return;
+            }
+            var age = now - bossEntryBanner.createdAt;
+            var rem = bossEntryBanner.expiresAt - now;
+            var alpha = Math.min(1, age / 280) * Math.min(1, rem / 550);
+            var bw = Math.min(540, canvas.width - 120);
+            var bx = Math.round((canvas.width - bw) / 2);
+            var by = 84;
+            var ac = bossEntryBanner.accent;
+
+            fill(0, 0, 0, 0.82 * alpha);
+            rect(bx - 3, by - 3, bw + 6, 68);
+            fill(24, 20, 22, 0.92 * alpha);
+            rect(bx, by, bw, 62);
+            fill(ac[0], ac[1], ac[2], alpha);
+            rect(bx, by, bw, 4);
+            rect(bx, by + 58, bw, 4);
+
+            textAlign("center");
+            fill(ac[0], ac[1], ac[2], alpha);
+            text(bossEntryBanner.sub, canvas.width / 2, by + 21, 12);
+            fill(255, 250, 240, alpha);
+            text(bossEntryBanner.title, canvas.width / 2, by + 48, 24);
+        }
+
+        function spawnDungeonCoins(x, y, totalGems, style) {
+            var total = Math.max(10, Math.round(totalGems || 50));
+            var luckM = (typeof player !== "undefined" && player && typeof getPlayerRuneBonuses === "function")
+                ? (getPlayerRuneBonuses(player).luckGemMult || 1)
+                : 1;
+            total = Math.round(total * luckM);
+            var count = Math.max(4, Math.min(7, Math.ceil(total / 25)));
+            var per = Math.floor(total / count);
+            var rem = total % count;
+            var isGemStyle = (style === "ice" || style === "sap" || style === "obsidian");
+
+            for (var i = 0; i < count; i++) {
+                var ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+                var spd = 2.6 + Math.random() * 2.8;
+                dungeonCoinDrops.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    z: 10 + Math.random() * 8,
+                    vz: 4.5 + Math.random() * 2.2,
+                    value: per + (i < rem ? 1 : 0),
+                    kind: (isGemStyle && i % 2 === 0) ? "gem" : "gold",
+                    age: 0,
+                    bounces: 0,
+                    squash: 0,
+                    magnetSpeed: 0
+                });
+            }
+        }
+
+        function updateAndDrawDungeonCoins() {
+            var now = Date.now();
+            for (var i = dungeonCoinDrops.length - 1; i >= 0; i--) {
+                var c = dungeonCoinDrops[i];
+                c.age += 1;
+                if (c.squash > 0) c.squash *= 0.82;
+
+                if (c.z > 0 || c.vz !== 0) {
+                    c.z += c.vz;
+                    c.vz -= 0.34;
+                    if (c.z <= 0) {
+                        c.z = 0;
+                        if (Math.abs(c.vz) > 1.2 && c.bounces < 3) {
+                            c.vz = -c.vz * 0.56;
+                            c.bounces += 1;
+                            c.squash = 0.32;
+                        } else {
+                            c.vz = 0;
+                        }
+                    }
+                }
+                c.x += c.vx;
+                c.y += c.vy;
+                c.vx *= 0.93;
+                c.vy *= 0.93;
+
+                if (c.age >= 24 && typeof player !== "undefined" && player) {
+                    var dx = player.x - c.x;
+                    var dy = player.y - c.y;
+                    var d = Math.hypot(dx, dy);
+                    if (d < 440 || c.age >= 56) {
+                        c.magnetSpeed = Math.min(18, c.magnetSpeed + 0.65);
+                        if (d > 0.001) {
+                            c.x += (dx / d) * c.magnetSpeed;
+                            c.y += (dy / d) * c.magnetSpeed;
+                        }
+                        c.z = lerp(c.z, 10, 0.16);
+                        if (d < (player.size || 20) + 16) {
+                            if (typeof changeGems === "function") changeGems(c.value);
+                            if (typeof GameSFX !== "undefined" && typeof GameSFX.playGem === "function") GameSFX.playGem();
+                            if (typeof spawnDamageNumber === "function") {
+                                spawnDamageNumber(player.x + (Math.random() - 0.5) * 16, player.y - 26, "+" + c.value + "g", "crit");
+                            }
+                            if (typeof spawnChipBurst === "function") {
+                                spawnChipBurst(player.x, player.y, c.kind === "gem" ? [82, 232, 255] : [250, 208, 52], 3, 4);
+                            }
+                            dungeonCoinDrops.splice(i, 1);
+                            continue;
+                        }
+                    }
+                }
+
+                // Draw bouncy physical Gold Coin / Gem pickup!
+                var sx = c.x - cam.x;
+                var sy = c.y - cam.y;
+                if (sx < -40 || sy < -40 || sx > canvas.width + 40 || sy > canvas.height + 40) continue;
+
+                var shScale = Math.max(0.45, 1 - c.z / 65);
+                fill(0, 0, 0, 0.26);
+                ellipse(sx, sy + 6, 8 * shScale, 3.6 * shScale, 0);
+
+                var bob = c.z <= 0.1 ? Math.sin(now * 0.009 + c.x) * 2.2 : 0;
+                var dyDraw = sy - c.z - bob;
+
+                if (c.kind === "gem") {
+                    if (typeof drawRotatedBox === "function") {
+                        drawRotatedBox(sx, dyDraw, 11 * (1 + c.squash), 11 * (1 - c.squash * 0.5), Math.PI / 4, [72, 224, 245], 1, 2.5, 0);
+                        drawRotatedBox(sx, dyDraw, 4.5, 4.5, Math.PI / 4, [230, 252, 255], 0.9, 0, 0);
+                    } else {
+                        fill(0, 0, 0);
+                        ellipse(sx, dyDraw, 8.5, 8.5, 0);
+                        fill(72, 224, 245);
+                        ellipse(sx, dyDraw, 6, 6, 0);
+                    }
+                } else {
+                    var rx = 7.8 * (1 + c.squash);
+                    var ry = 7.8 * (1 - c.squash * 0.5);
+                    fill(0, 0, 0);
+                    ellipse(sx, dyDraw, rx + 2.5, ry + 2.5, 0);
+                    fill(245, 198, 42);
+                    ellipse(sx, dyDraw, rx, ry, 0);
+                    fill(255, 240, 145);
+                    ellipse(sx - 1.5, dyDraw - 1.5, rx * 0.42, ry * 0.42, 0);
+                }
+            }
+        }
+
         function initClientDungeon(dungeonName, seed, waveCurrent, waveTotal) {
             activeDungeon = buildDungeonLayout(dungeonName, seed || Math.floor(Math.random() * 999999));
+            activeDungeon.bossEngaged = (dungeonName === "Snow Dungeon");
+            activeDungeon._doorSlammed = false;
             activeTelegraphs = [];
+            dungeonCoinDrops = [];
+            bossEntryBanner = null;
             activeWaveInfo = {
                 current: waveCurrent || 1,
                 total: waveTotal || (activeDungeon.waves ? activeDungeon.waves.length : 1)
@@ -940,19 +1144,23 @@
             if (!Array.isArray(list)) return;
             if (list.length > 0 && typeof GameSFX !== "undefined") GameSFX.playBossWarn();
             var now = Date.now();
+            var maxDur = 0;
             for (var i = 0; i < list.length; i++) {
                 var tg = Object.assign({}, list[i]);
-                // Normalize createdAt cleanly onto local clock so minor clock skew never breaks telegraph timing
                 tg.localCreatedAt = now;
                 tg.detonated = false;
                 tg.flashEndAt = 0;
+                if ((tg.durationMs || 0) > maxDur) maxDur = tg.durationMs;
                 activeTelegraphs.push(tg);
             }
-            // Trigger boss windup animation visually!
+            // Trigger boss windup animation & actionLockUntil so ALL 4 bosses stand still while attacking!
             if (typeof dNpcs !== "undefined" && Array.isArray(dNpcs)) {
+                var lockUntil = now + (maxDur || 900) + 250;
+                var animFrames = Math.max(48, Math.ceil(((maxDur || 900) + 200) / 16));
                 for (var i = 0; i < dNpcs.length; i++) {
-                    if (list[0] && dNpcs[i].id === list[0].bossId || dNpcs[i].type.indexOf("Boss") !== -1) {
-                        dNpcs[i].bossCastAnim = 55;
+                    if ((list[0] && dNpcs[i].id === list[0].bossId) || (dNpcs[i].type && dNpcs[i].type.indexOf("Boss") !== -1)) {
+                        dNpcs[i].bossCastAnim = animFrames;
+                        dNpcs[i].actionLockUntil = Math.max(dNpcs[i].actionLockUntil || 0, lockUntil);
                     }
                 }
             }
@@ -1023,22 +1231,40 @@
                     if (typeof GameSFX !== "undefined") GameSFX.playBossBoom();
                     if (typeof addScreenShake === "function") addScreenShake(7.5, 200);
 
-                    // Hit check local player (fully dodgeable with Shift i-frames!)
                     if (typeof player !== "undefined" && player && (!player.invulnFrames || player.invulnFrames <= 0)) {
                         if (pointHitTelegraph(player.x, player.y, player.size || 20, tg)) {
                             var sb = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(player) : null;
                             var rb = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(player) : null;
                             var bf = typeof getPlayerBuffBonuses === "function" ? getPlayerBuffBonuses(player) : null;
-                            var totalDr = Math.min(0.75, (sb ? sb.dmgReduction : 0) + (rb ? rb.dmgReduction : 0) + (bf ? bf.dmgReduction : 0));
+                            var hasRageBuff = Boolean(player.activeBuffs && player.activeBuffs.rage && player.activeBuffs.rage.expiresAt > now);
+                            var rageActive = Boolean(player.rageUntil && player.rageUntil > now);
+                            var rageDr = (!hasRageBuff && rageActive) ? ((sb && typeof sb.rageDrBonus === "number") ? sb.rageDrBonus : 0.60) : 0;
+                            var totalDr = Math.min(0.85, (sb ? (sb.dmgReduction || 0) : 0) + (rb ? (rb.dmgReduction || 0) : 0) + (bf ? (bf.dmgReduction || 0) : 0) + rageDr);
                             var dr = 1 - totalDr;
-                            var kbScale = sb ? sb.kbTakenMult : 1;
+                            var kbScale = (sb ? (sb.kbTakenMult || 1) : 1) * 0.65;
                             var afterArmor = Math.max(tg.dmg * 0.14, tg.dmg - (player.armorPoint || 0));
                             var bossDealt = Math.max(2, Math.round(afterArmor * dr));
-                            player.hp -= bossDealt;
-                            if (typeof spawnDamageNumber === "function") spawnDamageNumber(player.x, player.y - 24, bossDealt, "player_hit");
+
+                            // Mana Shield Ring artifact drains from player.mana BEFORE player.hp!
+                            if (_dungHasManaShield(player) && (player.mana || 0) > 0) {
+                                var manaAbs = Math.min(player.mana, bossDealt);
+                                player.mana = Math.max(0, player.mana - manaAbs);
+                                var hpRem = bossDealt - manaAbs;
+                                if (manaAbs > 0 && typeof spawnDamageNumber === "function") {
+                                    spawnDamageNumber(player.x, player.y - 34, "-" + Math.round(manaAbs) + " MP", "lightning");
+                                }
+                                if (hpRem > 0) {
+                                    player.hp -= hpRem;
+                                    if (typeof spawnDamageNumber === "function") spawnDamageNumber(player.x, player.y - 24, Math.round(hpRem), "player_hit");
+                                }
+                            } else {
+                                player.hp -= bossDealt;
+                                if (typeof spawnDamageNumber === "function") spawnDamageNumber(player.x, player.y - 24, bossDealt, "player_hit");
+                            }
+
                             var pushAng = Math.atan2(player.y - tg.y, player.x - tg.x);
-                            player.aX = Math.cos(pushAng) * (tg.kb || 14) * kbScale;
-                            player.aY = Math.sin(pushAng) * (tg.kb || 14) * kbScale;
+                            player.aX = constrain(Math.cos(pushAng) * (tg.kb || 11) * kbScale, -28, 28);
+                            player.aY = constrain(Math.sin(pushAng) * (tg.kb || 11) * kbScale, -28, 28);
                         }
                     }
                 }
@@ -1048,7 +1274,6 @@
                     continue;
                 }
 
-                // Render crisp red telegraph shape (or brief detonation flash)
                 var isFlashing = tg.detonated;
                 var flashFade = isFlashing ? Math.max(0, (tg.flashEndAt - now) / 220) : 1;
                 var borderAlpha = isFlashing ? flashFade : (prog > 0.85 ? 1.0 : 0.9);
@@ -1187,15 +1412,15 @@
         function updateAndDrawDungeonPots() {
             if (!activeDungeon || !activeDungeon.pots) return;
             var uiBlocked = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen);
-            var swinging = !uiBlocked && player && (player.swingVel >= 1.4 || clicked);
+            var swinging = !uiBlocked && typeof player !== "undefined" && player && (player.swingVel >= 1.4 || (typeof clicked !== "undefined" && clicked));
 
             for (var i = 0; i < activeDungeon.pots.length; i++) {
                 var pot = activeDungeon.pots[i];
                 if (pot.broken) continue;
 
-                // Break pot on player sword/tool swing or projectile touch!
-                if (swinging && dist(player.x, player.y, pot.x, pot.y) < 110) {
-                    var hit = false;
+                var hit = false;
+                // Break pot on player sword/tool swing!
+                if (swinging && dist(player.x, player.y, pot.x, pot.y) < 115) {
                     var pts = [35, 60, 85];
                     for (var k = 0; k < pts.length; k++) {
                         if (dist(pot.x, pot.y, player.x + cos(player.r) * pts[k], player.y + sin(player.r) * pts[k]) < pot.r + 22) {
@@ -1203,13 +1428,26 @@
                             break;
                         }
                     }
-                    if (hit) {
-                        pot.broken = true;
-                        changeGems(pot.gems || 25);
-                        var chipCol = pot.style === "ice" ? [150, 230, 255] : (pot.style === "sap" ? [80, 235, 145] : (pot.style === "obsidian" ? [255, 115, 30] : [186, 112, 62]));
-                        if (typeof spawnChipBurst === "function") spawnChipBurst(pot.x, pot.y, chipCol, 8, 5);
-                        continue;
+                }
+                // Also allow player projectiles (arrows / wand pellets / spells) to smash pots!
+                if (!hit && typeof projectiles !== "undefined" && Array.isArray(projectiles)) {
+                    for (var pi = 0; pi < projectiles.length; pi++) {
+                        var pr = projectiles[pi];
+                        if (pr && pr.team === "ally" && pr.life > 0 && dist(pr.x, pr.y, pot.x, pot.y) < pot.r + (pr.size || 8)) {
+                            hit = true;
+                            pr.life -= pr.decayRate || 100;
+                            break;
+                        }
                     }
+                }
+
+                if (hit) {
+                    pot.broken = true;
+                    spawnDungeonCoins(pot.x, pot.y, pot.gems || 80, pot.style);
+                    if (typeof GameSFX !== "undefined" && typeof GameSFX.playGem === "function") GameSFX.playGem();
+                    var chipCol = pot.style === "ice" ? [150, 230, 255] : (pot.style === "sap" ? [80, 235, 145] : (pot.style === "obsidian" ? [255, 115, 30] : [186, 112, 62]));
+                    if (typeof spawnChipBurst === "function") spawnChipBurst(pot.x, pot.y, chipCol, 9, 5.5);
+                    continue;
                 }
 
                 var sx = pot.x - cam.x;
@@ -1225,8 +1463,84 @@
                 rect(sx - pot.r * 0.72, sy - pot.r * 0.72, pot.r * 1.44, pot.r * 1.44);
                 fill(0, 0, 0);
                 rect(sx - pot.r * 0.42 - 2, sy - pot.r * 0.98 - 2, pot.r * 0.84 + 4, 8);
-                fill(pCol[0] + 25, pCol[1] + 25, pCol[2] + 25);
+                fill(Math.min(255, pCol[0] + 25), Math.min(255, pCol[1] + 25), Math.min(255, pCol[2] + 25));
                 rect(sx - pot.r * 0.42, sy - pot.r * 0.98, pot.r * 0.84, 4);
+            }
+        }
+
+        function isEntityBehindDungeonWall(w, ent) {
+            if (!ent) return false;
+            var r = ent.size || 20;
+            return (
+                ent.x + r > w.x - 10 &&
+                ent.x - r < w.x + w.w + 10 &&
+                ent.y < w.y + w.h + 6 &&
+                ent.y > w.y - Math.max(48, r * 2.2)
+            );
+        }
+
+        function drawDungeonWallShape(w, th, alpha) {
+            var sx = w.x - cam.x;
+            var sy = w.y - cam.y;
+            if (sx > canvas.width + 60 || sy > canvas.height + 60 || sx + w.w < -60 || sy + w.h < -60) return;
+
+            var a = alpha !== undefined ? alpha : 1;
+            fill(0, 0, 0, a);
+            rect(sx - 3, sy - 3, w.w + 6, w.h + 6);
+
+            if (w.kind === "boss_door") {
+                // Reinforced portcullis / sealed sandstone boss gate!
+                fill(74, 52, 34, a);
+                rect(sx, sy, w.w, w.h);
+                fill(52, 34, 22, a);
+                var lip = Math.min(16, Math.floor(w.h * 0.28));
+                rect(sx, sy + w.h - lip, w.w, lip);
+                // Iron gate bars across the doorway
+                fill(165, 140, 88, a);
+                if (w.w >= w.h) {
+                    for (var bx = 18; bx < w.w - 14; bx += 32) {
+                        rect(sx + bx, sy + 6, 8, w.h - 12);
+                    }
+                } else {
+                    for (var by = 18; by < w.h - 14; by += 32) {
+                        rect(sx + 6, sy + by, w.w - 12, 8);
+                    }
+                }
+                return;
+            }
+
+            var col = w.kind === "pillar" ? th.pillar : th.wall;
+            fill(col[0], col[1], col[2], a);
+            rect(sx, sy, w.w, w.h);
+            var lipH = Math.min(18, Math.floor(w.h * 0.28));
+            fill(th.wallFront[0], th.wallFront[1], th.wallFront[2], a);
+            rect(sx, sy + w.h - lipH, w.w, lipH);
+        }
+
+        function checkBossRoomEntryTrigger(d, now) {
+            if (!d || d.bossEngaged !== false || !d.bossRoom || typeof player === "undefined" || !player) return;
+            var br = d.bossRoom;
+            var inset = 44;
+            if (
+                player.x > br.x + inset &&
+                player.x < br.x + br.w - inset &&
+                player.y > br.y + inset &&
+                player.y < br.y + br.h - inset
+            ) {
+                d.bossEngaged = true;
+                // Slam the boss room door shut behind the player!
+                if (br.door && !d._doorSlammed) {
+                    var doorWall = Object.assign({ alpha: 1 }, br.door);
+                    d.walls.push(doorWall);
+                    d._doorSlammed = true;
+                    if (typeof spawnChipBurst === "function") {
+                        spawnChipBurst(doorWall.x + doorWall.w / 2, doorWall.y + doorWall.h / 2, [215, 165, 86], 18, 7);
+                    }
+                }
+                if (typeof GameSFX !== "undefined" && typeof GameSFX.playBossBoom === "function") GameSFX.playBossBoom();
+                if (typeof addScreenShake === "function") addScreenShake(7.5, 240);
+                triggerBossEntryBanner(d.name);
+                soloBossState.nextAttackAt = now + 1500;
             }
         }
 
@@ -1253,18 +1567,21 @@
                             var sp = new npc(waveSpecs[i].x, waveSpecs[i].y, waveSpecs[i].type, "enemy");
                             sp.spawnX = waveSpecs[i].x;
                             sp.spawnY = waveSpecs[i].y;
+                            sp.flankSide = (i % 2 === 0) ? -1 : 1;
                             dNpcs.push(sp);
                         }
                         if (nextW === activeDungeon.waves.length - 1) {
-                            popUps.push(new popUp("BOSS WAVE: Timothy, Frost Yeti King!", canvas.width / 2, canvas.height / 3, 28, 180));
-                        } else {
+                            triggerBossEntryBanner("Snow Dungeon");
+                        } else if (typeof popUp === "function" && typeof popUps !== "undefined") {
                             popUps.push(new popUp("Wave " + (nextW + 1) + " / " + activeDungeon.waves.length, canvas.width / 2, canvas.height / 3, 28, 140));
                         }
                     }
                 }
             }
 
-            // 2. Solo Boss Telegraph Attack Scheduler
+            // 2. Solo Boss Telegraph Attack Scheduler (waits until bossEngaged!)
+            if (activeDungeon.bossEngaged === false) return;
+
             var boss = null;
             for (var i = 0; i < dNpcs.length; i++) {
                 if (dNpcs[i] && dNpcs[i].type && dNpcs[i].type.indexOf("Boss") !== -1) {
@@ -1315,12 +1632,14 @@
             var th = d.theme;
             var now = Date.now();
 
-            // 1. Background (animated magma lake for Molten Dungeon, solid deep tone for others)
+            // Check Boss Room Entry Trigger (slams boss door + reveals Charlie & banner!)
+            checkBossRoomEntryTrigger(d, now);
+
+            // 1. Background
             fill(th.bg[0], th.bg[1], th.bg[2]);
             rect(0, 0, canvas.width, canvas.height);
 
             if (d.isLavaWorld) {
-                // Animated geometric magma cells glowing around obsidian bridges!
                 var cell = 110;
                 var startX = Math.floor(cam.x / cell) * cell;
                 var startY = Math.floor(cam.y / cell) * cell;
@@ -1338,14 +1657,13 @@
                 }
             }
 
-            // 2. Walkable Rooms, Corridors & Obsidian Bridges (clean tiled geometric stone/wood)
+            // 2. Walkable Rooms, Corridors & Obsidian Bridges
             for (var i = 0; i < d.walkRects.length; i++) {
                 var wr = d.walkRects[i];
                 var sx = wr.x - cam.x;
                 var sy = wr.y - cam.y;
                 if (sx > canvas.width + 80 || sy > canvas.height + 80 || sx + wr.w < -80 || sy + wr.h < -80) continue;
 
-                // Subtle molten orange rim along obsidian platforms
                 if (d.isLavaWorld) {
                     fill(255, 135, 30, 0.7);
                     rect(sx - 6, sy - 6, wr.w + 12, wr.h + 12);
@@ -1355,7 +1673,6 @@
                 fill(th.floor[0], th.floor[1], th.floor[2]);
                 rect(sx, sy, wr.w, wr.h);
 
-                // Clean subtle geometric tile grid inside rooms
                 fill(th.floorAlt[0], th.floorAlt[1], th.floorAlt[2], 0.5);
                 var tile = 120;
                 for (var tx = 20; tx < wr.w - 40; tx += tile) {
@@ -1367,15 +1684,16 @@
                 }
             }
 
-            // 3. Floor Decor (boss rugs, icy lake, Tree Heart crystal, torches, crystals)
+            // 3. Floor Decor
             for (var i = 0; i < d.decor.length; i++) {
                 drawDungeonDecorItem(d.decor[i], th, now);
             }
 
-            // 4. Red Boss Attack Telegraphs (under entities so player & boss stay crystal clear!)
+            // 4. Red Boss Attack Telegraphs
             updateAndDrawTelegraphs();
 
-            // 5. Walls & Pillars (standardized crisp black borders + darker front lip + exact circle-rect collision!)
+            // 5. Walls & Pillars Collision + Behind-Wall Transparency Split (exact 0.36 alpha across ALL 4 dungeons!)
+            var foregroundWalls = [];
             for (var i = 0; i < d.walls.length; i++) {
                 var w = d.walls[i];
                 if (typeof collideCircleRect === "function") {
@@ -1384,19 +1702,21 @@
                         collideCircleRect(w.x, w.y, w.w, w.h, dNpcs[j]);
                     }
                 }
-                var sx = w.x - cam.x;
-                var sy = w.y - cam.y;
-                if (sx > canvas.width + 60 || sy > canvas.height + 60 || sx + w.w < -60 || sy + w.h < -60) continue;
-
-                fill(0, 0, 0);
-                rect(sx - 3, sy - 3, w.w + 6, w.h + 6);
-                var col = w.kind === "pillar" ? th.pillar : th.wall;
-                fill(col[0], col[1], col[2]);
-                rect(sx, sy, w.w, w.h);
-                // Crisp front face lip matching village walls
-                var lipH = Math.min(18, Math.floor(w.h * 0.28));
-                fill(th.wallFront[0], th.wallFront[1], th.wallFront[2]);
-                rect(sx, sy + w.h - lipH, w.w, lipH);
+                var behind = isEntityBehindDungeonWall(w, player);
+                if (!behind && Array.isArray(dNpcs)) {
+                    for (var ej = 0; ej < dNpcs.length; ej++) {
+                        if (dNpcs[ej] && dNpcs[ej].hp > 0 && isEntityBehindDungeonWall(w, dNpcs[ej])) {
+                            behind = true;
+                            break;
+                        }
+                    }
+                }
+                w.alpha = lerp(w.alpha !== undefined ? w.alpha : 1, behind ? 0.36 : 1, 0.18);
+                if (behind || w.alpha < 0.96) {
+                    foregroundWalls.push(w);
+                } else {
+                    drawDungeonWallShape(w, th, 1);
+                }
             }
 
             // 6. Breakable Dungeon Pots
@@ -1408,7 +1728,13 @@
             // 8. Run Entities, Projectiles, Remote Players & Local Player
             runDungeon();
 
-            // 9. Chip bursts & physical boss loot drops inside dungeons!
+            // 8b. Semi-Transparent Foreground Walls (0.36 alpha when player or enemy stands behind!)
+            for (var fi = 0; fi < foregroundWalls.length; fi++) {
+                drawDungeonWallShape(foregroundWalls[fi], th, foregroundWalls[fi].alpha);
+            }
+
+            // 9. Bouncy Gold/Gem Coins, Physical Boss Loot Drops & Chip Particles!
+            updateAndDrawDungeonCoins();
             if (typeof updateAndDrawDungeonDrops === "function") {
                 updateAndDrawDungeonDrops();
             }
@@ -1420,7 +1746,8 @@
                 }
             }
 
-            // 10. Clean minimal Snow Cavern Wave Counter (only before boss wave bar takes over)
+            // 10. Boss Entry Banner & Snow Cavern Wave Counter
+            drawBossEntryBanner(now);
             if (d.waves && activeWaveInfo.current < activeWaveInfo.total) {
                 fill(0, 0, 0, 0.55);
                 rect(canvas.width / 2 - 86, 12, 172, 32);
