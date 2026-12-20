@@ -523,9 +523,15 @@ function npc(x, y, type, team) {
     this.netTargetX = x;
     this.netTargetY = y;
     this.netTargetR = 0;
+    this.netVx = 0;
+    this.netVy = 0;
+    this.errX = 0;
+    this.errY = 0;
     this.hitFlash = 0;
+    this.critFlash = 0;
     this.meleeInvulnUntil = 0;
     this._lastLocalHitAt = 0;
+    this._pendingHitSeq = 0;
 };
 npc.prototype.draw = function() {
     if(!window.mp || !window.mp.isOnline()) {
@@ -905,15 +911,29 @@ npc.prototype.draw = function() {
         fill(255, 255, 255, 0.55);
         ellipse(this.x - cam.x, this.y - cam.y, this.size, this.size, 0);
     }
+    if(this.critFlash > 0) {
+        strokeWeight(3);
+        stroke(255, 215, 40, this.critFlash / 10);
+        eEllipse(this.x - cam.x, this.y - cam.y, this.size + (10 - this.critFlash) * 1.4, this.size + (10 - this.critFlash) * 1.4, 0);
+    }
 };
 npc.prototype.update = function() {
     if(this.hitFlash > 0) {
         this.hitFlash -= 1;
     }
-    this.x+=this.aX;
-    this.y+=this.aY;
-    this.aX*=this.weight;
-    this.aY*=this.weight;
+    if(this.critFlash > 0) {
+        this.critFlash -= 1;
+    }
+    var dt = typeof frameDt === "number" ? frameDt : 0.01;
+    var stepUnits = dt * 100;
+    if(typeof stepVelocityAnalytical === "function") {
+        stepVelocityAnalytical(this, stepUnits);
+    } else {
+        this.x += this.aX;
+        this.y += this.aY;
+        this.aX *= this.weight;
+        this.aY *= this.weight;
+    }
     let online = window.mp && window.mp.isOnline();
     if(!online && this.type === "Dungeon Yeti Boss") {
       if(frameCount % 2880 <= 360 && frameCount % 10 === 0) {
@@ -924,46 +944,57 @@ npc.prototype.update = function() {
       }
     }
     var nowSword = Date.now();
+    var uiBlocked = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen);
     var swordSwinging = (player.swingVel >= 1.6 || clicked);
     var holdingSword = typeof isSwordItem === "function" ? isSwordItem(player.inventory[player.selectedInventory]) : (player.selectedInventory === 0);
-    if(this.team !== "ally" && nowSword >= (this.meleeInvulnUntil || 0) && swordSwinging && player.attacking && player.stamina >= 1 && holdingSword) {
+    var skillB = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(player) : null;
+    if(!uiBlocked && this.team !== "ally" && nowSword >= (this.meleeInvulnUntil || 0) && swordSwinging && player.attacking && player.stamina >= 1 && holdingSword) {
+        var reachMult = skillB ? skillB.reachMult : 1;
         for(var i = 0; i < player.weponCollision.length; i+=1) {
-            if(dist(this.x, this.y, player.x + cos(player.r) * player.weponCollision[i], player.y + sin(player.r) * player.weponCollision[i]) < 10 + this.size/2 + Math.min(player.weponSpd * 8, 18)) {
+            var colDist = player.weponCollision[i] * reachMult;
+            if(dist(this.x, this.y, player.x + cos(player.r) * colDist, player.y + sin(player.r) * colDist) < 10 + this.size/2 + Math.min(player.weponSpd * 8, 18)) {
                 var r = atan2(this.y - player.y, this.x - player.x);
                 var effVel = Math.max(player.swingVel, clicked ? 6.5 : 0);
                 var swingScale = constrain(effVel / 8.0, 0.35, 2.0);
-                var dmg = player.weponDamage * (player.strength/100) * 3.0 * swingScale;
-                var kbForce = player.weponKnockback * (7.5 + Math.min(effVel * 0.4, 6.5));
+                var dmgMult = skillB ? skillB.swordDmgMult : 1;
+                var isCrit = skillB && skillB.critChance > 0 && Math.random() < skillB.critChance;
+                var dmg = player.weponDamage * (player.strength/100) * 3.0 * swingScale * dmgMult * (isCrit ? 1.75 : 1);
+                var kbMult = skillB ? skillB.kbMult : 1;
+                var kbForce = player.weponKnockback * (6.0 + Math.min(effVel * 0.35, 5.0)) * kbMult;
                 if(this.type.indexOf("Slime") !== -1) {
-                    kbForce *= 1.6;
+                    kbForce *= 1.45;
                 }
+                var kbX = constrain(cos(r) * kbForce, -60, 60);
+                var kbY = constrain(sin(r) * kbForce, -60, 60);
                 this.hp-=dmg;
                 this.playerHit = 100;
                 this.hitFlash = 8;
+                if(isCrit) this.critFlash = 10;
                 this.meleeInvulnUntil = nowSword + 200;
-                this.aX = cos(r) * kbForce;
-                this.aY = sin(r) * kbForce;
+                this.aX = kbX;
+                this.aY = kbY;
+                this.errX = 0;
+                this.errY = 0;
                 if(online) {
-                    window.mp.reportEnemyHit(this, scene, dmg, this.aX, this.aY);
+                    window.mp.reportEnemyHit(this, scene, dmg, kbX, kbY);
                 }
                 break;
             }
         }
     }
     if(online) {
-        let dt = window.mp.getDt();
-        let recentlyHit = (Date.now() - this._lastLocalHitAt) < 180;
-        let posAlpha = 1 - Math.exp(-(recentlyHit ? 4 : 15) * dt);
+        // Integrate synced walk velocity smoothly & gently bleed off any residual sync error
+        this.x += (this.netVx || 0) * stepUnits;
+        this.y += (this.netVy || 0) * stepUnits;
+        var corrAlpha = 1 - Math.exp(-10 * dt);
+        var cx = (this.errX || 0) * corrAlpha;
+        var cy = (this.errY || 0) * corrAlpha;
+        this.x += cx;
+        this.y += cy;
+        this.errX = (this.errX || 0) - cx;
+        this.errY = (this.errY || 0) - cy;
+
         let rotAlpha = 1 - Math.exp(-15 * dt);
-        let dx = this.netTargetX - this.x;
-        let dy = this.netTargetY - this.y;
-        if(Math.hypot(dx, dy) > 450) {
-            this.x = this.netTargetX;
-            this.y = this.netTargetY;
-        } else {
-            this.x += dx * posAlpha;
-            this.y += dy * posAlpha;
-        }
         let dr = this.netTargetR - this.r;
         while(dr > Math.PI) dr -= Math.PI * 2;
         while(dr < -Math.PI) dr += Math.PI * 2;
@@ -986,11 +1017,14 @@ npc.prototype.update = function() {
         if(this.team !== "ally" && this.dmgWay === "hit" && this.type !== "Guard") {
             if(dist(this.x, this.y, player.x, player.y) < this.atkRange && this.lastAttack <= 0) {
                 if(!player.invulnFrames || player.invulnFrames <= 0) {
-                    player.hp -= constrain(this.dmg - player.armorPoint, 1, 9007199250000);
+                    var drMult = skillB ? (1 - skillB.dmgReduction) : 1;
+                    var kbTaken = skillB ? skillB.kbTakenMult : 1;
+                    var rawTaken = constrain(this.dmg - player.armorPoint, 1, 9007199250000);
+                    player.hp -= Math.max(1, rawTaken * drMult);
                     this.lastAttack = this.reload;
                     var hitAng = atan2(this.y - player.y, this.x - player.x);
-                    player.aX = -cos(hitAng) * this.knockBack;
-                    player.aY = -sin(hitAng) * this.knockBack;
+                    player.aX = -cos(hitAng) * this.knockBack * kbTaken;
+                    player.aY = -sin(hitAng) * this.knockBack * kbTaken;
                 }
             }
         }
@@ -1003,7 +1037,7 @@ npc.prototype.update = function() {
             eD += 1;
         }
 
-        this.lastAttack -= 1;
+        this.lastAttack -= stepUnits;
         this.playerHit -= 1;
         return;
     }

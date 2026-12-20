@@ -47,22 +47,30 @@ function Player() {
     this.r = 0;
     this.reach = 60;
     this.atkSize = 50;
-    this.atkE = localStorage.getItem("atkE") || "boltOrb 1";
+    this.atkE = localStorage.getItem("atkE") || "None";
     this.atkF = localStorage.getItem("atkF") || "None";
     this.atkC = localStorage.getItem("atkC") || "None";
     this.atkQ = localStorage.getItem("atkQ") || "None";
     this.aX = 0;
     this.aY = 0;
 
-    this.hp = parseInt(localStorage.getItem("hp")) || 100;
-    this.maxHp = parseInt(localStorage.getItem("maxHp")) || 100;
-    this.mana = parseInt(localStorage.getItem("mana")) || 100;
-    this.maxMana = parseInt(localStorage.getItem("maxMana")) || 100;
-    this.manaRegen = parseFloat(localStorage.getItem("manaRegen")) || 0.01;
+    this.baseMaxHp = parseFloat(localStorage.getItem("baseMaxHp")) || parseInt(localStorage.getItem("maxHp")) || 100;
+    this.baseMaxMana = parseFloat(localStorage.getItem("baseMaxMana")) || parseInt(localStorage.getItem("maxMana")) || 100;
+    this.baseMaxStamina = parseFloat(localStorage.getItem("baseMaxStamina")) || parseInt(localStorage.getItem("maxStamina")) || 100;
+    this.baseSpd = parseFloat(localStorage.getItem("baseSpd")) || parseFloat(localStorage.getItem("spd")) || 1;
+    this.baseHpRegen = parseFloat(localStorage.getItem("baseHpRegen")) || parseFloat(localStorage.getItem("hpRegen")) || 0.02;
+    this.baseManaRegen = parseFloat(localStorage.getItem("baseManaRegen")) || parseFloat(localStorage.getItem("manaRegen")) || 0.01;
+    this.baseStaminaRegen = parseFloat(localStorage.getItem("baseStaminaRegen")) || parseFloat(localStorage.getItem("staminaRegen")) || 0.04;
+
+    this.hp = parseInt(localStorage.getItem("hp")) || this.baseMaxHp;
+    this.maxHp = this.baseMaxHp;
+    this.mana = parseInt(localStorage.getItem("mana")) || this.baseMaxMana;
+    this.maxMana = this.baseMaxMana;
+    this.manaRegen = this.baseManaRegen;
     this.lvl = parseInt(localStorage.getItem("lvl")) || 1;
     this.exp = parseInt(localStorage.getItem("exp")) || 0;
     this.strength = parseInt(localStorage.getItem("strength")) || 100;
-    this.hpRegen = parseFloat(localStorage.getItem("hpRegen")) || 0.02;
+    this.hpRegen = this.baseHpRegen;
     this.weponDamage = parseInt(localStorage.getItem("weponDamage")) || 3;
     this.wepon = localStorage.getItem("wepon") || "Iron Sword"
     this.weponCollision = localStorage.getItem("weponCollision") || "30,45,60,75";
@@ -147,8 +155,23 @@ function Player() {
 
     this.upgradeOn = parseInt(localStorage.getItem("upgradeOn")) || 1;
     this.upgrades = parseInt(localStorage.getItem("upgrades")) || 1;
+    this.skills = {};
+    try {
+        var savedSkills = JSON.parse(localStorage.getItem("playerSkills") || "null");
+        if(savedSkills && typeof savedSkills === "object") {
+            this.skills = savedSkills;
+        }
+    } catch(e) {}
+    var savedSpRaw = localStorage.getItem("skillPoints");
+    if(savedSpRaw !== null && savedSpRaw !== "" && !isNaN(parseInt(savedSpRaw))) {
+        this.skillPoints = Math.max(0, parseInt(savedSpRaw));
+    } else {
+        // Fresh players start with 1 point; existing saves migrate their earned levels
+        this.skillPoints = Math.max(1, this.upgrades);
+    }
+    this.supportHealCoolUntil = 0;
     this.selectedInventory = 0;
-    this.spellInventory = localStorage.getItem("spellInventory") || "boltOrb 1,None,None,None,None,None,None,None,None,None,None,None";
+    this.spellInventory = localStorage.getItem("spellInventory") || "None,None,None,None,None,None,None,None,None,None,None,None";
     this.spellInventory = this.spellInventory.split(",");
     for(var i = 0; i < this.weponCollision.length; i+=1) {
         this.weponCollision[i] = parseInt(this.weponCollision[i]);
@@ -532,16 +555,29 @@ Player.prototype.draw = function() {
     if(this.swingVel < 0.05) this.swingVel = 0;
     this.r = nextR;
 
+    var uiOpen = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen);
+    var skillB = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(this) : null;
+
     // Dodge in held WASD direction (or forward where facing if no movement key held) + i-frames
-    if(keys[16] && this.dashCool <= 0 && this.stamina >= 25) {
+    // Locked behind Dodge Roll in the Stamina/Rogue Skill Tree!
+    if(!uiOpen && skillB && skillB.canDodge && keys[16] && this.dashCool <= 0 && this.stamina >= 25) {
         this.stamina-=25;
         var dashX = (keys[68] || keys[39] ? 1 : 0) - (keys[65] || keys[37] ? 1 : 0);
         var dashY = (keys[83] || keys[40] ? 1 : 0) - (keys[87] || keys[38] ? 1 : 0);
         var dashAngle = (dashX !== 0 || dashY !== 0) ? atan2(dashY, dashX) : this.r;
         this.aX = cos(dashAngle) * 20;
         this.aY = sin(dashAngle) * 20;
-        this.dashCool = 250;
-        this.invulnFrames = 45;
+        this.dashCool = skillB.dodgeCooldown || 250;
+        this.invulnFrames = skillB.dodgeIframes || 45;
+    }
+    // Support Heal Pulse ([H] key) from Mage/Support Skill Tree
+    if(!uiOpen && skillB && skillB.canSupportHeal && keys[72] && nowMs >= (this.supportHealCoolUntil || 0) && this.mana >= 35) {
+        this.mana -= 35;
+        this.supportHealCoolUntil = nowMs + 5000;
+        var hPct = skillB.supportHealPct || 0.25;
+        this.hp = constrain(this.hp + this.maxHp * hPct, 0, this.maxHp);
+        if(typeof spawnSupportHealRing === "function") spawnSupportHealRing(this.x, this.y, 320);
+        if(window.mp) window.mp.sendSupportHeal(scene, 320, hPct);
     }
     this.dashCool-=1;
     if(this.invulnFrames > 0) {
@@ -591,20 +627,24 @@ Player.prototype.draw = function() {
     if(scene === "adventure" && typeof drawWorldForeground === "function") {
         drawWorldForeground();
     }
+    if(typeof drawSupportHealRings === "function") {
+        drawSupportHealRings();
+    }
 
+    var healMult = skillB ? skillB.healBoostMult : 1;
     button(20, canvas.height - 215, 55, 55, [100, 100, 100], function() {
-        if(manaPotionT1 > 0) {
-            player.mana+=player.maxMana/10;
-            manaPotionT1-=1;
-            player.mana = constrain(player.mana, -1, player.maxMana)
+        if(manaPotionT1 > 0 && !uiOpen) {
+            player.mana += (player.maxMana / 10) * healMult;
+            manaPotionT1 -= 1;
+            player.mana = constrain(player.mana, -1, player.maxMana);
             itemCoolDown = 100;
         }
     }, [manaPotionT1 + " [M]", 20])
     button(90, canvas.height - 215, 55, 55, [100, 100, 100], function() {
-        if(bandagesT1 > 0) {
-            player.hp+=player.maxHp/10;
-            bandagesT1-=1;
-            player.hp = constrain(player.hp, -1, player.maxHp)
+        if(bandagesT1 > 0 && !uiOpen) {
+            player.hp += (player.maxHp / 10) * healMult;
+            bandagesT1 -= 1;
+            player.hp = constrain(player.hp, -1, player.maxHp);
             itemCoolDown = 100;
         }
     }, [bandagesT1 + " [B]", 20])
@@ -628,32 +668,48 @@ Player.prototype.draw = function() {
     rect(173, canvas.height - 147, 34, 34);
     
     fill(150, 150, 150);
-    rect(23, canvas.height - 113, 34, -34 * (Math.max(0, this.atkCoolE)/projectileStats[this.atkE].reload))
-    rect(73, canvas.height - 113, 34, -34 * (Math.max(0, this.atkCoolF)/projectileStats[this.atkF].reload));
-    rect(123, canvas.height - 113, 34, -34 * (Math.max(0, this.atkCoolQ)/projectileStats[this.atkQ].reload));
-    rect(173, canvas.height - 113, 34, -34 * (Math.max(0, this.atkCoolC)/projectileStats[this.atkC].reload));
+    var cdE = (projectileStats[this.atkE] || projectileStats["None"]).reload || 1;
+    var cdF = (projectileStats[this.atkF] || projectileStats["None"]).reload || 1;
+    var cdQ = (projectileStats[this.atkQ] || projectileStats["None"]).reload || 1;
+    var cdC = (projectileStats[this.atkC] || projectileStats["None"]).reload || 1;
+    rect(23, canvas.height - 113, 34, -34 * constrain(Math.max(0, this.atkCoolE) / cdE, 0, 1));
+    rect(73, canvas.height - 113, 34, -34 * constrain(Math.max(0, this.atkCoolF) / cdF, 0, 1));
+    rect(123, canvas.height - 113, 34, -34 * constrain(Math.max(0, this.atkCoolQ) / cdQ, 0, 1));
+    rect(173, canvas.height - 113, 34, -34 * constrain(Math.max(0, this.atkCoolC) / cdC, 0, 1));
     
     fill(0, 0, 0)
+    textAlign("center");
     text("E", 40, canvas.height - 123, 20);
     text("F", 90, canvas.height - 123, 20);
     text("Q", 140, canvas.height - 123, 20);
     text("C", 190, canvas.height - 123, 20);
+    if(skillB && skillB.canSupportHeal) {
+        fill(0, 0, 0);
+        rect(220, canvas.height - 150, 40, 40);
+        fill(70, 120, 82);
+        rect(223, canvas.height - 147, 34, 34);
+        var healRem = Math.max(0, (this.supportHealCoolUntil || 0) - nowMs);
+        fill(150, 150, 150);
+        rect(223, canvas.height - 113, 34, -34 * constrain(healRem / 5000, 0, 1));
+        fill(0, 0, 0);
+        text("H", 240, canvas.height - 123, 20);
+    }
     fill(0, 0, 200);
-    rect(15, canvas.height - 30, (this.mana/this.maxMana) * 200, 25);
+    rect(15, canvas.height - 30, constrain(this.mana/this.maxMana, 0, 1) * 200, 25);
     fill(200, 150, 30);
-    rect(15, canvas.height - 65, (this.stamina/this.maxStamina) * 200, 25);
+    rect(15, canvas.height - 65, constrain(this.stamina/this.maxStamina, 0, 1) * 200, 25);
     fill(250, 200, 40);
-    rect(15, canvas.height - 100, (this.exp/expNeeded) * 200, 25);
+    rect(15, canvas.height - 100, constrain(this.exp/expNeeded, 0, 1) * 200, 25);
 
     fill(0, 0, 0)
-    text(Math.round(Math.min(this.mana, this.maxMana)) + "/" + Math.round(this.maxMana), 115, canvas.height - 10, 20);
-    text(Math.round(Math.min(this.stamina, this.maxStamina)) + "/" + Math.round(this.maxStamina), 115, canvas.height - 45, 20);
-    text(Math.round(Math.min(this.exp, expNeeded)) + "/" + Math.round(expNeeded), 115, canvas.height - 45, 20);
+    text(Math.round(Math.min(this.mana, this.maxMana)) + "/" + Math.round(this.maxMana), 115, canvas.height - 10, 18);
+    text(Math.round(Math.min(this.stamina, this.maxStamina)) + "/" + Math.round(this.maxStamina), 115, canvas.height - 45, 18);
+    text(Math.round(Math.min(this.exp, expNeeded)) + "/" + Math.round(expNeeded), 115, canvas.height - 80, 18);
 
     // Chopping / Mining mechanic: requires actual swing speed (no resting tool on node) + node i-frames!
     var activeItem = this.inventory[this.selectedInventory];
     var activeTool = typeof TOOL_STATS !== "undefined" ? TOOL_STATS[activeItem] : null;
-    if(activeTool && typeof worldNodes !== "undefined" && scene === "adventure" && !inventoryOpen && this.stamina >= 1) {
+    if(activeTool && typeof worldNodes !== "undefined" && scene === "adventure" && !uiOpen && this.stamina >= 1) {
         var toolPoints = [38, 56, 74, 88];
         var swingReach = Math.min(this.weponSpd * 10, 18);
         var hitNode = null;
@@ -729,7 +785,7 @@ Player.prototype.draw = function() {
         }
     }
     if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 1") {
-        if(clicked && !inventoryOpen) {
+        if(clicked && !uiOpen) {
             if(this.mana >= 250) {
                 if(allySlimes < 6) {
                     this.mana-=250;
@@ -742,7 +798,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 2") {
-        if(clicked && !inventoryOpen) {
+        if(clicked && !uiOpen) {
             if(this.mana >= 500) {
                 if(allySlimes < 12) {
                     this.mana-=500;
@@ -757,7 +813,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 3") {
-        if(clicked && !inventoryOpen) {
+        if(clicked && !uiOpen) {
             if(this.mana >= 1000) {
                 if(allySlimes < 10) {
                     this.mana-=1000;
@@ -774,7 +830,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 4") {
-        if(clicked && !inventoryOpen) {
+        if(clicked && !uiOpen) {
             if(this.mana >= 4000) {
                 if(allySlimes < 15) {
                     this.mana-=4000;
@@ -790,7 +846,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 5") {
-        if(clicked && !inventoryOpen) {
+        if(clicked && !uiOpen) {
             if(this.mana >= 8000) {
                 if(allySlimes < 12) {
                     this.mana-=8000;
@@ -805,7 +861,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 6") {
-        if(clicked && !inventoryOpen) {
+        if(clicked && !uiOpen) {
             if(this.mana >= 16000) {
                 if(allySlimes < 5) {
                     this.mana-=16000;
@@ -824,7 +880,7 @@ Player.prototype.draw = function() {
         var slotX = canvas.width - 210;
         var slotY = canvas.height - 60 - i * 60;
         var slotHover = mouseX >= slotX && mouseX <= slotX + 200 && mouseY >= slotY && mouseY <= slotY + 50;
-        if(slotHover && clicked && !inventoryOpen) {
+        if(slotHover && clicked && !uiOpen) {
             this.selectedInventory = i;
         }
         if(this.selectedInventory !== i) {
@@ -832,7 +888,7 @@ Player.prototype.draw = function() {
         } else {
             fill(0, 0, 0, 0.45);
         }
-        if(keys[49 + i]) {
+        if(!uiOpen && keys[49 + i]) {
             this.selectedInventory = i;
         }
         rect(slotX, slotY, 200, 50);
@@ -849,27 +905,32 @@ Player.prototype.draw = function() {
         syncPlayerDerivedStats(this);
     }
     if(this.exp > expNeeded) {
-        this.exp-=expNeeded;
-        this.lvl+=1;
-        this.maxHp = parseInt(this.maxHp);
-        this.maxHp+=(this.lvl * this.lvl) * 0.2;
-        this.hpRegen += this.maxHp/3000;
-        this.maxMana+=(this.lvl * this.lvl) * 0.2;
+        this.exp -= expNeeded;
+        this.lvl += 1;
+        this.baseMaxHp = (this.baseMaxHp || 100) + (this.lvl * this.lvl) * 0.2;
+        this.baseHpRegen = (this.baseHpRegen || 0.02) + this.baseMaxHp / 3000;
+        this.baseMaxMana = (this.baseMaxMana || 100) + (this.lvl * this.lvl) * 0.2;
+        this.baseManaRegen = (this.baseManaRegen || 0.01) + this.baseMaxMana / 3000;
+        this.upgrades += 1;
+        this.skillPoints = (this.skillPoints || 0) + 1;
+        if(typeof syncPlayerDerivedStats === "function") syncPlayerDerivedStats(this);
         this.mana = this.maxMana;
-        this.manaRegen += this.maxMana/3000;
         this.stamina = this.maxStamina;
-        this.hp = parseInt(this.maxHp);
-        this.upgrades+=1;
+        this.hp = this.maxHp;
+        if(typeof savePlayerSkillState === "function") savePlayerSkillState(this);
+        popUps.push(new popUp("Level Up! +1 Skill Point [K]", canvas.width / 2, canvas.height / 4, 28, 200));
     }
-    if(keys[87] || keys[38]) {
-        this.y-=this.spd;
-    } else if(keys[83] || keys[40]) {
-        this.y+=this.spd;
-    }
-    if(keys[65] || keys[37]) {
-        this.x-=this.spd;
-    } else if(keys[68] || keys[39]) {
-        this.x+=this.spd;
+    if(!uiOpen) {
+        if(keys[87] || keys[38]) {
+            this.y-=this.spd;
+        } else if(keys[83] || keys[40]) {
+            this.y+=this.spd;
+        }
+        if(keys[65] || keys[37]) {
+            this.x-=this.spd;
+        } else if(keys[68] || keys[39]) {
+            this.x+=this.spd;
+        }
     }
     if(this.mana < this.maxMana) {
         this.mana+=this.manaRegen;
@@ -882,26 +943,30 @@ Player.prototype.draw = function() {
     }
     var atk = "None"
     var use = 0;
-    if(keys[69] && this.atkE !== "None") {
-      atk = this.atkE;
-      use = "atkCoolE"
+    if(!uiOpen) {
+        if(keys[69] && this.atkE !== "None") {
+          atk = this.atkE;
+          use = "atkCoolE"
+        }
+        if(keys[70] && this.atkF !== "None") {
+          atk = this.atkF;
+          use = "atkCoolF"
+        }
+        if(keys[81] && this.atkQ !== "None") {
+          atk = this.atkQ;
+          use = "atkCoolQ"
+        }
+        if(keys[67] && this.atkC !== "None") {
+          atk = this.atkC;
+          use = "atkCoolC"
+        }
     }
-    if(keys[70] && this.atkF !== "None") {
-      atk = this.atkF;
-      use = "atkCoolF"
-    }
-    if(keys[81] && this.atkQ !== "None") {
-      atk = this.atkQ;
-      use = "atkCoolQ"
-    }
-    if(keys[67] && this.atkC !== "None") {
-      atk = this.atkC;
-      use = "atkCoolC"
-    }
-    if(atk != "None") {
+    var spellAllowed = atk !== "None" && (typeof canUseSpell !== "function" || canUseSpell(this, atk));
+    if(spellAllowed) {
+      var cdMult = skillB ? skillB.spellCooldownMult : 1;
       if(this[use] <= 0 && atk == "Mana Burst" && this.mana >= 200) {
         this.mana-=200;
-        this[use] = 300;
+        this[use] = Math.round(300 * cdMult);
         this.atacking = true;
         for(var j = 0; j < 3; j++) {
           for(var i = -10; i < 10; i++) {
@@ -909,9 +974,9 @@ Player.prototype.draw = function() {
           }
         }
         if(window.mp) window.mp.sendProjectile(scene, player.x, player.y, player.r, "minigun", true);
-      } else if(this[use] <= 0 && this.mana >= projectileStats[atk].cost) {
+      } else if(this[use] <= 0 && projectileStats[atk] && this.mana >= projectileStats[atk].cost) {
           this.mana-= projectileStats[atk].cost;
-          this[use] = projectileStats[atk].reload;
+          this[use] = Math.round(projectileStats[atk].reload * cdMult);
           this.atacking = true;
           var shotR = player.r + random(-0.1, 0.1);
           projectiles.push(new projectile(player.x, player.y, shotR, atk, "ally"))

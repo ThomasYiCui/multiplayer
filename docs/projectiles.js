@@ -145,10 +145,25 @@ projectile.prototype.collide = function(t) {
             this.r = random(0, 360);
             this.team = "enemy"
         } else {
-            t.hp-=this.dmg;
+            var spellMult = (!this.remote && this.team === "ally" && isNpc && typeof getPlayerSkillBonuses === "function")
+                ? getPlayerSkillBonuses(player).spellDmgMult
+                : 1;
+            var hitDmg = this.dmg * spellMult;
+            if(t.player && typeof getPlayerSkillBonuses === "function") {
+                var tb = getPlayerSkillBonuses(t);
+                hitDmg = Math.max(1, constrain(hitDmg - (t.armorPoint || 0), 1, 9007199250000) * (1 - tb.dmgReduction));
+            }
+            t.hp -= hitDmg;
             var r = atan2(this.y - t.y, this.x - t.x);
-            t.aX = -cos(r) * this.knockback;
-            t.aY = -sin(r) * this.knockback;
+            var kbScale = (t.player && typeof getPlayerSkillBonuses === "function") ? getPlayerSkillBonuses(t).kbTakenMult : 1;
+            var kbX = constrain(-cos(r) * this.knockback * kbScale, -60, 60);
+            var kbY = constrain(-sin(r) * this.knockback * kbScale, -60, 60);
+            t.aX = kbX;
+            t.aY = kbY;
+            if(isNpc) {
+                t.errX = 0;
+                t.errY = 0;
+            }
             this.life -= this.decayRate;
             for(var i = 0; i < this.effects.length; i+=1) {
                 for(var j = 0; j < t.effects.length; j+=1) {
@@ -165,7 +180,7 @@ projectile.prototype.collide = function(t) {
                 t.effects.push(this.effects[i]);
             }
             if(isNpc && online && this.team === "ally") {
-                window.mp.reportEnemyHit(t, scene, this.dmg, t.aX, t.aY, this.effects);
+                window.mp.reportEnemyHit(t, scene, hitDmg, kbX, kbY, this.effects);
             }
         }
         t.range+=100;

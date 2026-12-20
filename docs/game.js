@@ -568,6 +568,9 @@ function snowDungeon() {
 }
 // enery thing
 function draw() {
+    var nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
+    frameDt = Math.min(0.05, Math.max(0.0005, (nowPerf - _lastFramePerf) / 1000));
+    _lastFramePerf = nowPerf;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     fill(46, 135, 30)
     rect(0, 0, canvas.width, canvas.height)
@@ -1360,196 +1363,90 @@ function draw() {
             }
         break;
         case "spellbook":
-            fill(40, 40, 40);
-            rect(0, 0, canvas.width, canvas.height);
-            for(var i = 0; i < 4; i+=1) {
-                for(var j = 0; j < 3; j+=1) {
-                    fill(0, 0, 0);
-                    rect(canvas.width/2 + 225 - (i * 220), 195 + j * 100, 210, 95);
-                    fill(35, 35, 35);
-                    rect(canvas.width/2 + 230 - (i * 220), 200 + j * 100, 200, 60);
-                    fill(255, 255, 255);
-                    ctx.textAlign = "center"
-                    text(player.spellInventory[i + j * 4], canvas.width/2 + 330 - (i * 220), 245 + j * 100, 30);
-
-                    
-                    button(canvas.width/2 + 230 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
-                        player.atkE = player.spellInventory[i + j * 4];
-                    }, ["E", 20]);
-                    button(canvas.width/2 + 280 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
-                        player.atkF = player.spellInventory[i + j * 4];
-                    }, ["F", 20]);
-                    button(canvas.width/2 + 330 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
-                        player.atkQ = player.spellInventory[i + j * 4];
-                    }, ["Q", 20]);
-                    button(canvas.width/2 + 380 - (i * 220), 255 + j * 100, 50, 30, [35, 35, 35], function() {
-                        player.atkC = player.spellInventory[i + j * 4];
-                    }, ["C", 20]);
-                }
+            if(typeof drawSpellBookScene === "function") {
+                drawSpellBookScene();
             }
-            button(canvas.width/2 - 420, 110, 200, 30, [35, 35, 35], function() {
-                
-            }, [player.atkE, 20]);
-            text("E", canvas.width/2 - 320, 180, 30);
-            button(canvas.width/2 - 210, 110, 200, 30, [35, 35, 35], function() {
-                
-            }, [player.atkF, 20]);
-            text("F", canvas.width/2 - 110, 180, 30);
-            button(canvas.width/2, 110, 200, 30, [35, 35, 35], function() {
-                
-            }, [player.atkQ, 20]);
-            text("Q", canvas.width/2 + 100, 180, 30);
-            button(canvas.width/2 + 210, 110, 200, 30, [35, 35, 35], function() {
-                
-            }, [player.atkC, 20]);
-            text("C", canvas.width/2 + 310, 180, 30);
         break;
     }
     if(scene == "spellbook") {
-        button(canvas.width - 110, 10, 100, 50, [100, 100, 100], function() {
-            scene = lastS;
-        }, ["Exit", 17])
+        if((typeof spellEquipPopupOpen === "undefined" || !spellEquipPopupOpen) && !skillTreeOpen) {
+            button(canvas.width - 110, 10, 100, 44, [100, 100, 100], function() {
+                if(typeof spellEquipPopupOpen !== "undefined") spellEquipPopupOpen = false;
+                scene = lastS || "adventure";
+            }, ["Exit", 17])
+        }
     } else {
-        button(canvas.width - 110, 10, 100, 50, [100, 100, 100], function() {
-            if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
-            inventoryOpen = false;
-            lastS = scene;
-            scene = "spellbook";
-        }, ["Spell Book", 17])
-        if(scene === "adventure" || scene === "Desert Dungeon" || scene === "Snow Dungeon" || scene === "Elf Dungeon" || scene === "Molten Dungeon") {
-            button(canvas.width - 110, 70, 100, 40, [100, 100, 100], function() {
+        var inPlayableScene = (scene === "adventure" || scene === "Desert Dungeon" || scene === "Snow Dungeon" || scene === "Elf Dungeon" || scene === "Molten Dungeon");
+        if(inPlayableScene && !inventoryOpen && !skillTreeOpen) {
+            button(canvas.width - 110, 10, 100, 46, [100, 100, 100], function() {
+                if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
+                inventoryOpen = false;
+                skillTreeOpen = false;
+                if(typeof spellEquipPopupOpen !== "undefined") spellEquipPopupOpen = false;
+                lastS = scene;
+                scene = "spellbook";
+            }, ["Spell Book", 16])
+            button(canvas.width - 110, 66, 100, 40, [100, 100, 100], function() {
                 if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
                 inventoryOpen = !inventoryOpen;
-            }, ["Inventory [I]", 15])
+                if(inventoryOpen) skillTreeOpen = false;
+            }, ["Inventory [I]", 14])
+            var spCount = player.skillPoints || 0;
+            button(canvas.width - 110, 116, 100, 40, spCount > 0 ? [45, 138, 62] : [90, 90, 100], function() {
+                if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
+                inventoryOpen = false;
+                skillTreeOpen = !skillTreeOpen;
+            }, [spCount > 0 ? ("Skills (+" + spCount + ")") : "Skills [K]", 14])
         }
     }
-    if(player.upgradeOn < player.upgrades) {
-      fill(0, 0, 0, 0.5);
-      rect(0, 0, canvas.width, canvas.height);
-      fill(0, 0, 0);
-      textAlign("center");
-      text("Choose an upgrade", canvas.width/2, 50, 50);
-      if(player.upgradeOn % 5 !== 0) {
-          if(player.upgradeOn % 2 == 0) {
-              button(canvas.width/2 - 200, 150, 190, 50, [50, 50, 50], function() {
-                  player.manaRegen+=0.005;
-                  player.upgradeOn+=1;
-                  buy.play();
-                  clicked = false;
-              }, ["Mana Regen", 20]);
-              button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
-                  player.maxMana+=50;
-                  player.upgradeOn+=1;
-                  buy.play();
-                  clicked = false;
-              }, ["Max Mana", 20]);
-              button(canvas.width/2 + 10, 210, 190, 50, [50, 50, 50], function() {
-                  player.maxHp = parseInt(player.maxHp);
-                  player.maxHp+=50;
-                  player.hp = player.maxHp
-                  player.upgradeOn+=1;
-                  buy.play();
-                  clicked = false;
-              }, ["Max Hp", 20]);
-              button(canvas.width/2 - 200, 210, 190, 50, [50, 50, 50], function() {
-                  player.hpRegen+=0.005;
-                  player.upgradeOn+=1;
-                  buy.play();
-                  clicked = false;
-              }, ["Hp Regen", 20]);
-          } else {
-              button(canvas.width/2 - 200, 150, 190, 50, [50, 50, 50], function() {
-                  player.strength+=5;
-                  player.upgradeOn+=1;
-                  clicked = false;
-              }, ["Strength", 20]);
-              if(player.spd < 8) {
-                  button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
-                      player.spd+=0.2;
-                      player.upgradeOn+=1;
-                      buy.play();
-                      clicked = false;
-                  }, ["Speed", 20]);
-              } else {
-                  button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
-                      buy.play();
-                      clicked = false;
-                  }, ["Speed [MAXED]", 20]);
-              }
-              button(canvas.width/2 + 10, 210, 190, 50, [50, 50, 50], function() {
-                  player.maxStamina = parseInt(player.maxStamina);
-                  player.maxStamina+=50;
-                  player.stamina = player.maxStamina;
-                  player.upgradeOn+=1;
-                  buy.play();
-                  clicked = false;
-              }, ["Max Stamina", 20]);
-              button(canvas.width/2 - 200, 210, 190, 50, [50, 50, 50], function() {
-                  player.staminaRegen+=0.005;
-                  player.upgradeOn+=1;
-                  buy.play();
-                  clicked = false;
-              }, ["Hp Regen", 20]);
-          }
-      } else {
-          button(canvas.width/2 - 200, 150, 190, 50, [50, 50, 50], function() {
-              player.maxMana = parseInt(player.maxMana);
-              player.maxMana+=200;
-              player.mana = player.maxMana;
-              player.upgradeOn+=1;
-              buy.play();
-              clicked = false;
-          }, ["A lot of Max Mana", 20]);
-          button(canvas.width/2 + 10, 150, 190, 50, [50, 50, 50], function() {
-              player.maxHp = parseInt(player.maxHp);
-              player.maxHp+=200;
-              player.hp = player.maxHp
-              player.upgradeOn+=1;
-              buy.play();
-              clicked = false;
-          }, ["A lot of Max Hp", 20]);
-      }
-  }
     if(typeof drawInventoryOverlay === "function") {
         drawInventoryOverlay();
     }
+    if(typeof drawSkillTreeOverlay === "function") {
+        drawSkillTreeOverlay();
+    }
     if(window.mp) {
         window.mp.tick(player, scene);
-        window.mp.drawHUD();
+        if(scene !== "swordShop" && scene !== "spellbook") {
+            window.mp.drawHUD();
+        }
     }
     clicked = false;
     mouseJustPressed = false;
     mouseJustReleased = false;
     gemCounter = lerp(gemCounter, gems, 0.05);
-    fill(10, 5, 7);
-    textAlign("left");
-    text("Gems: " + round(gemCounter) + " Lvl: " + round(player.upgrades), 10, 35, 20);
-    text("Quest: " + quest, 10, 55, 20);
-    text("Position: " + round(player.x/10) + ", " + round(player.y/10), 10, 75, 20)
-    text("Base Position: 195, 15", 10, 95, 20);
-    if(player.blacksmithJob) {
-        var blkRem = Math.max(0, player.blacksmithJob.finishAt - Date.now());
-        if(blkRem > 0) {
-            fill(140, 65, 10);
-            text("Blacksmith: " + player.blacksmithJob.itemId + " (" + Math.ceil(blkRem / 1000) + "s)", 10, 117, 17);
-        } else {
-            fill(10, 110, 20);
-            text("Blacksmith: " + player.blacksmithJob.itemId + " READY! (Visit Bliskana)", 10, 117, 17);
+    if(scene !== "swordShop" && scene !== "spellbook") {
+        fill(10, 5, 7);
+        textAlign("left");
+        text("Gems: " + round(gemCounter) + " Lvl: " + round(player.upgrades), 10, 35, 20);
+        text("Quest: " + quest, 10, 55, 20);
+        text("Position: " + round(player.x/10) + ", " + round(player.y/10), 10, 75, 20)
+        text("Base Position: 195, 15", 10, 95, 20);
+        if(player.blacksmithJob) {
+            var blkRem = Math.max(0, player.blacksmithJob.finishAt - Date.now());
+            if(blkRem > 0) {
+                fill(140, 65, 10);
+                text("Blacksmith: " + player.blacksmithJob.itemId + " (" + Math.ceil(blkRem / 1000) + "s)", 10, 117, 17);
+            } else {
+                fill(10, 110, 20);
+                text("Blacksmith: " + player.blacksmithJob.itemId + " READY! (Visit Bliskana)", 10, 117, 17);
+            }
         }
     }
-    if(keys[66] && itemCoolDown <= 0) {
+    var potionMult = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(player).healBoostMult : 1;
+    if(!inventoryOpen && !skillTreeOpen && keys[77] && itemCoolDown <= 0) {
         if(manaPotionT1 > 0) {
-            player.mana+=player.maxMana/10;
-            manaPotionT1-=1;
-            player.mana = constrain(player.mana, -1, player.maxMana)
+            player.mana += (player.maxMana / 10) * potionMult;
+            manaPotionT1 -= 1;
+            player.mana = constrain(player.mana, -1, player.maxMana);
             itemCoolDown = 100;
         }
     }
-    if(keys[77] && itemCoolDown <= 0) {
+    if(!inventoryOpen && !skillTreeOpen && keys[66] && itemCoolDown <= 0) {
         if(bandagesT1 > 0) {
-            player.hp+=player.maxHp/10;
-            bandagesT1-=1;
-            player.hp = constrain(player.hp, -1, player.maxHp)
+            player.hp += (player.maxHp / 10) * potionMult;
+            bandagesT1 -= 1;
+            player.hp = constrain(player.hp, -1, player.maxHp);
             itemCoolDown = 100;
         }
     }
@@ -1577,7 +1474,6 @@ function draw() {
         localStorage.setItem("manaPotionT1", manaPotionT1)
         localStorage.setItem("weponDamage", player.weponDamage);
         localStorage.setItem("wepon", player.wepon);
-        localStorage.setItem("atkE", player.atkE)
         localStorage.setItem("reload", player.reload)
         localStorage.setItem("weponCollision", player.weponCollision);
         localStorage.setItem("armor", player.armor);
@@ -1590,6 +1486,9 @@ function draw() {
         localStorage.setItem("spellInventory", player.spellInventory)
         if(typeof savePlayerInventoryState === "function") {
             savePlayerInventoryState(player);
+        }
+        if(typeof savePlayerSkillState === "function") {
+            savePlayerSkillState(player);
         }
     }
     slimes = 0;

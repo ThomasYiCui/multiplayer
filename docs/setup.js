@@ -58,6 +58,9 @@ var clicked = false;
 var mouseJustPressed = false;
 var mouseJustReleased = false;
 var keys = [];
+var frameDt = 0.01;
+var _lastFramePerf = (typeof performance !== "undefined" ? performance.now() : Date.now());
+var skillTreeOpen = false;
 
 canvas.addEventListener("mousemove", function(e) {
     var cRect = canvas.getBoundingClientRect();
@@ -91,10 +94,24 @@ function keysPressed(e) {
     if(e.keyCode === 73 && !keys[73] && typeof inventoryOpen !== "undefined") {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = !inventoryOpen;
+        if(inventoryOpen) skillTreeOpen = false;
     }
-    if(e.keyCode === 27 && typeof inventoryOpen !== "undefined" && inventoryOpen) {
-        if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
+    if(e.keyCode === 75 && !keys[75]) {
+        if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = false;
+        skillTreeOpen = !skillTreeOpen;
+    }
+    if(e.keyCode === 27) {
+        if(typeof spellEquipPopupOpen !== "undefined" && spellEquipPopupOpen) {
+            spellEquipPopupOpen = false;
+        } else if(skillTreeOpen) {
+            skillTreeOpen = false;
+        } else if(typeof inventoryOpen !== "undefined" && inventoryOpen) {
+            if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
+            inventoryOpen = false;
+        } else if(typeof scene === "string" && scene === "spellbook" && typeof lastS === "string" && lastS) {
+            scene = lastS;
+        }
     }
     keys[e.keyCode] = true;
     e.preventDefault();
@@ -209,4 +226,50 @@ function constrain(num, m, ma) {
         num = ma;
     }
     return num;
+}
+
+// Tick-rate-invariant continuous-time exponential damping (exact parity with server/server.js)
+function stepVelocityAnalytical(ent, stepUnits) {
+    if (!ent || stepUnits <= 0) return;
+    var w = (ent.weight !== undefined && ent.weight !== null) ? ent.weight : 0.95;
+    if (Math.abs(ent.aX) < 0.001 && Math.abs(ent.aY) < 0.001) {
+        ent.aX = 0;
+        ent.aY = 0;
+        return;
+    }
+    if (w <= 0.001) {
+        ent.aX = 0;
+        ent.aY = 0;
+        return;
+    }
+    if (w >= 0.9999) {
+        ent.x += ent.aX * stepUnits;
+        ent.y += ent.aY * stepUnits;
+        return;
+    }
+    var damp = Math.pow(w, stepUnits);
+    var factor = (1 - damp) / (-Math.log(w));
+    ent.x += ent.aX * factor;
+    ent.y += ent.aY * factor;
+    ent.aX *= damp;
+    ent.aY *= damp;
+}
+
+function projectVelocityAnalytical(x, y, aX, aY, w, stepUnits) {
+    if (stepUnits <= 0) return { x: x, y: y, aX: aX, aY: aY };
+    if (w === undefined || w === null) w = 0.95;
+    if (w <= 0.001 || (Math.abs(aX) < 0.001 && Math.abs(aY) < 0.001)) {
+        return { x: x, y: y, aX: 0, aY: 0 };
+    }
+    if (w >= 0.9999) {
+        return { x: x + aX * stepUnits, y: y + aY * stepUnits, aX: aX, aY: aY };
+    }
+    var damp = Math.pow(w, stepUnits);
+    var factor = (1 - damp) / (-Math.log(w));
+    return {
+        x: x + aX * factor,
+        y: y + aY * factor,
+        aX: aX * damp,
+        aY: aY * damp
+    };
 }

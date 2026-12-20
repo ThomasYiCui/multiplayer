@@ -131,6 +131,7 @@ RemotePlayer.prototype.draw = function() {
     let lastSentArmor = null;
     let lastSentInvuln = false;
     let selfDisplayName = null;
+    let localHitSeq = 0;
 
     function findWorldNodeIndex(id) {
         if (typeof worldNodes === "undefined" || !Array.isArray(worldNodes)) return -1;
@@ -204,12 +205,15 @@ RemotePlayer.prototype.draw = function() {
         return -1;
     }
 
-    function syncNpcsList(sceneName, serverNpcs, fullReset) {
+    function syncNpcsList(sceneName, serverNpcs, fullReset, ackHitSeq) {
         if (!Array.isArray(serverNpcs)) return;
         const targetArr = getNpcArrayForScene(sceneName);
         if (!Array.isArray(targetArr)) return;
 
         const now = Date.now();
+        const serverAckSeq = typeof ackHitSeq === "number" ? ackHitSeq : 0;
+        const rttSec = Math.min(0.18, Math.max(0.01, ((net && net.ping) || 20) / 1000));
+
         if (fullReset) {
             targetArr.length = 0;
             recentlyKilledLocally.clear();
@@ -235,15 +239,54 @@ RemotePlayer.prototype.draw = function() {
             seenIds.add(sn.id);
             let existing = byId.get(sn.id);
             if (existing) {
-                existing.netTargetX = sn.x;
-                existing.netTargetY = sn.y;
                 existing.netTargetR = sn.r;
                 existing.rChange = sn.rChange;
                 existing.maxHp = sn.maxHp;
                 existing.spawnRoom = sn.spawnRoom;
 
+                const sinceLocalHit = now - (existing._lastLocalHitAt || 0);
+                // Ignore stale pre-hit server position/velocity until server acks our hitSeq
+                const waitingForHitAck = existing._pendingHitSeq > 0 && serverAckSeq < existing._pendingHitSeq && sinceLocalHit < 650;
+                if (!waitingForHitAck) {
+                    if (existing._pendingHitSeq > 0 && serverAckSeq >= existing._pendingHitSeq) {
+                        existing._pendingHitSeq = 0;
+                    }
+                    // Project server state forward using the exact shared analytical physics formula!
+                    // Local hits are 1 RTT ahead of server snapshot; autonomous/teammate movement is 0.5 RTT ahead.
+                    const projSec = (sinceLocalHit < 700) ? rttSec : (rttSec * 0.5);
+                    const projSteps = projSec * 100;
+                    const srvAx = typeof sn.aX === "number" ? sn.aX : 0;
+                    const srvAy = typeof sn.aY === "number" ? sn.aY : 0;
+                    const srvVx = typeof sn.vx === "number" ? sn.vx : 0;
+                    const srvVy = typeof sn.vy === "number" ? sn.vy : 0;
+                    const proj = typeof projectVelocityAnalytical === "function"
+                        ? projectVelocityAnalytical(sn.x, sn.y, srvAx, srvAy, existing.weight, projSteps)
+                        : { x: sn.x, y: sn.y, aX: srvAx, aY: srvAy };
+                    const targetX = proj.x + srvVx * projSteps;
+                    const targetY = proj.y + srvVy * projSteps;
+
+                    existing.netTargetX = targetX;
+                    existing.netTargetY = targetY;
+                    existing.aX = proj.aX;
+                    existing.aY = proj.aY;
+                    existing.netVx = srvVx;
+                    existing.netVy = srvVy;
+
+                    const ex = targetX - existing.x;
+                    const ey = targetY - existing.y;
+                    if (Math.hypot(ex, ey) > 350) {
+                        existing.x = targetX;
+                        existing.y = targetY;
+                        existing.errX = 0;
+                        existing.errY = 0;
+                    } else {
+                        existing.errX = ex;
+                        existing.errY = ey;
+                    }
+                }
+
                 // Grace window avoids health bar flicker while local hits are in flight
-                const hitGrace = (now - (existing._lastLocalHitAt || 0)) < 220;
+                const hitGrace = sinceLocalHit < 220;
                 if (!hitGrace || sn.hp < existing.hp) {
                     existing.hp = sn.hp;
                 }
@@ -253,9 +296,15 @@ RemotePlayer.prototype.draw = function() {
                 created.hp = sn.hp;
                 created.maxHp = sn.maxHp;
                 created.r = sn.r;
+                created.aX = typeof sn.aX === "number" ? sn.aX : 0;
+                created.aY = typeof sn.aY === "number" ? sn.aY : 0;
+                created.netVx = typeof sn.vx === "number" ? sn.vx : 0;
+                created.netVy = typeof sn.vy === "number" ? sn.vy : 0;
                 created.netTargetX = sn.x;
                 created.netTargetY = sn.y;
                 created.netTargetR = sn.r;
+                created.errX = 0;
+                created.errY = 0;
                 created.rChange = sn.rChange || 0;
                 created.spawnX = sn.x;
                 created.spawnY = sn.y;
@@ -315,6 +364,7 @@ RemotePlayer.prototype.draw = function() {
             dmg: entry.dmg,
             kbX: entry.kbX,
             kbY: entry.kbY,
+            hitSeq: entry.hitSeq || 0,
             effects: entry.effects.length > 0 ? entry.effects : undefined
         });
         entry.dmg = 0;
@@ -502,7 +552,7 @@ RemotePlayer.prototype.draw = function() {
                 case "npcs_state": {
                     const targetScene = json.scene || "adventure";
                     if (targetScene === "adventure" || targetScene === scene) {
-                        syncNpcsList(targetScene, json.npcs, false);
+                        syncNpcsList(targetScene, json.npcs, false, json.ackHitSeq || 0);
                     }
                     break;
                 }
@@ -512,7 +562,7 @@ RemotePlayer.prototype.draw = function() {
                         if (Array.isArray(json.layout) && typeof layout !== "undefined") {
                             layout = json.layout;
                         }
-                        syncNpcsList(json.dungeon, json.npcs, true);
+                        syncNpcsList(json.dungeon, json.npcs, true, localHitSeq);
                     }
                     break;
                 }
@@ -529,9 +579,23 @@ RemotePlayer.prototype.draw = function() {
                             n.hitFlash = 8;
                             if (typeof json.kbX === "number" && json.kbX !== 0) n.aX = json.kbX;
                             if (typeof json.kbY === "number" && json.kbY !== 0) n.aY = json.kbY;
-                            if (typeof json.x === "number") n.netTargetX = json.x;
-                            if (typeof json.y === "number") n.netTargetY = json.y;
+                            if (typeof json.x === "number" && typeof json.y === "number") {
+                                n.errX = json.x - n.x;
+                                n.errY = json.y - n.y;
+                            }
                         }
+                    }
+                    break;
+                }
+
+                case "support_heal": {
+                    if (normalizeRenderScene(json.scene) !== normalizeRenderScene(scene)) break;
+                    if (typeof spawnSupportHealRing === "function") {
+                        spawnSupportHealRing(json.x, json.y, json.radius || 320);
+                    }
+                    if (typeof player !== "undefined" && player && dist(player.x, player.y, json.x, json.y) <= (json.radius || 320)) {
+                        var healAmt = player.maxHp * (json.pct || 0.25);
+                        player.hp = constrain(player.hp + healAmt, 0, player.maxHp);
                     }
                     break;
                 }
@@ -723,10 +787,22 @@ RemotePlayer.prototype.draw = function() {
             });
         },
 
+        sendSupportHeal: function(currentScene, radius, pct) {
+            if (!net || !net.connected) return;
+            net.send_packet({
+                type: "support_heal",
+                scene: normalizeRenderScene(currentScene),
+                radius: radius,
+                pct: pct
+            });
+        },
+
         reportEnemyHit: function(enemy, currentScene, dmg, kbX, kbY, effects) {
             if (!enemy || !enemy.id || !dmg || dmg <= 0) return;
             const now = Date.now();
+            localHitSeq += 1;
             enemy._lastLocalHitAt = now;
+            enemy._pendingHitSeq = localHitSeq;
             enemy.hitFlash = 8;
 
             const isKill = enemy.hp <= 0;
@@ -744,13 +820,16 @@ RemotePlayer.prototype.draw = function() {
                     dmg: 0,
                     kbX: 0,
                     kbY: 0,
+                    hitSeq: localHitSeq,
                     effects: [],
                     lastSentAt: 0
                 };
                 pendingHits.set(enemy.id, entry);
             }
             entry.dmg += dmg;
-            if (kbX || kbY) {
+            entry.hitSeq = localHitSeq;
+            const hasKb = Boolean(kbX || kbY);
+            if (hasKb) {
                 entry.kbX = kbX;
                 entry.kbY = kbY;
             }
@@ -760,8 +839,8 @@ RemotePlayer.prototype.draw = function() {
                 }
             }
 
-            // 0ms latency on first hit AND on killing blow; batch rapid continuous contact at ~28Hz
-            if (isKill || (now - entry.lastSentAt) >= 35) {
+            // 0ms latency on kill, first hit, or any knockback impulse so client & server trajectories stay aligned
+            if (isKill || hasKb || (now - entry.lastSentAt) >= 35) {
                 flushHitEntry(entry);
                 if (isKill) pendingHits.delete(enemy.id);
             }

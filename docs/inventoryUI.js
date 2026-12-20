@@ -3,7 +3,7 @@
 // =========================================================
 
 var blacksmithTab = "premade"; // "premade" | "weapons" | "armor"
-var blacksmithScroll = 0;
+var blacksmithSelected = null; // { kind: "premade"|"recipe", id, data }
 
 var invDrag = {
     item: null,
@@ -613,175 +613,226 @@ function buyOrEquipPremadeSword(swordId, cost, ownIdx) {
     }
 }
 
+var PREMADE_SWORDS = [
+    { id: "Long Sword",    cost: 500,      ownIdx: 0 },
+    { id: "Penatrator",    cost: 10000,    ownIdx: 1 },
+    { id: "Dagmor",        cost: 100000,   ownIdx: 8 },
+    { id: "Dragon Slayer", cost: 15000000, ownIdx: 9 }
+];
+
 function drawBlacksmithScene() {
-    fill(44, 38, 36);
+    fill(44, 40, 38);
     rect(0, 0, canvas.width, canvas.height);
 
-    // Header
-    fill(28, 24, 24);
-    rect(0, 0, canvas.width, 64);
+    // Clean top bar
+    fill(30, 27, 26);
+    rect(0, 0, canvas.width, 60);
     fill(0, 0, 0);
-    rect(0, 64, canvas.width, 3);
+    rect(0, 60, canvas.width, 3);
     fill(255, 255, 255);
     textAlign("left");
-    text("Bliskana the Blacksmith", 20, 42, 28);
+    text("Blacksmith", 22, 39, 26);
 
-    // 3 Clean Tabs: Premade Swords | Forge Weapons & Tools | Forge Armor
-    var tabY = 78;
-    button(20, tabY, 210, 40, blacksmithTab === "premade" ? [142, 82, 24] : [82, 54, 32], function() {
+    // 3 simple flat tabs right in the header row
+    button(185, 13, 120, 34, blacksmithTab === "premade" ? [140, 82, 26] : [68, 56, 48], function() {
         blacksmithTab = "premade";
-    }, ["Premade Swords", 16]);
-    button(242, tabY, 230, 40, blacksmithTab === "weapons" ? [142, 82, 24] : [82, 54, 32], function() {
+        blacksmithSelected = null;
+    }, ["Premade", 15]);
+    button(317, 13, 136, 34, blacksmithTab === "weapons" ? [140, 82, 26] : [68, 56, 48], function() {
         blacksmithTab = "weapons";
-    }, ["Forge Weapons & Tools", 16]);
-    button(484, tabY, 180, 40, blacksmithTab === "armor" ? [142, 82, 24] : [82, 54, 32], function() {
+        blacksmithSelected = null;
+    }, ["Forge Gear", 15]);
+    button(465, 13, 136, 34, blacksmithTab === "armor" ? [140, 82, 26] : [68, 56, 48], function() {
         blacksmithTab = "armor";
-    }, ["Forge Armor", 16]);
+        blacksmithSelected = null;
+    }, ["Forge Armor", 15]);
 
-    // Active Blacksmith Job Banner (Timer + Progress Bar + Collect Button!)
-    var jobY = 130;
-    var jobW = canvas.width - 40;
-    fill(0, 0, 0);
-    rect(18, jobY - 2, jobW + 4, 62);
-    fill(36, 32, 32);
-    rect(20, jobY, jobW, 58);
+    fill(245, 220, 105);
+    textAlign("left");
+    text("Gems: " + round(gems), 624, 37, 17);
 
-    if (!player.blacksmithJob) {
-        fill(220, 215, 205);
-        textAlign("left");
-        text("Bliskana: \"Buy one of my premade blades, or bring me Ores, Wood & Gems and I'll forge custom gear!\"", 36, jobY + 35, 16);
-    } else {
+    // Slim active-forging strip (ONLY rendered when Bliskana is actively working on an item)
+    var contentTop = 82;
+    if (player.blacksmithJob) {
         var job = player.blacksmithJob;
-        var now = Date.now();
-        var remMs = Math.max(0, job.finishAt - now);
+        var remMs = Math.max(0, job.finishAt - Date.now());
         var pct = constrain(1 - remMs / Math.max(1, job.durationMs), 0, 1);
+        var barW = Math.min(620, canvas.width - 40);
 
-        drawItemIcon(30, jobY + 7, 44, job.itemId);
+        fill(0, 0, 0);
+        rect(18, 74, barW + 4, 48);
+        fill(34, 30, 28);
+        rect(20, 76, barW, 44);
+        drawItemIcon(28, 80, 36, job.itemId);
+
         if (remMs > 0) {
-            fill(255, 200, 100);
+            fill(245, 200, 110);
             textAlign("left");
-            text("Forging " + job.itemId + "... " + Math.ceil(remMs / 1000) + "s remaining (you can explore and come back!)", 86, jobY + 24, 17);
-            // Progress bar
+            text(job.itemId + "  (" + Math.ceil(remMs / 1000) + "s)", 74, 96, 15);
             fill(0, 0, 0);
-            rect(86, jobY + 33, Math.min(460, jobW - 120), 16);
-            fill(230, 120, 30);
-            rect(88, jobY + 35, (Math.min(460, jobW - 120) - 4) * pct, 12);
+            rect(74, 103, barW - 94, 10);
+            fill(225, 125, 30);
+            rect(76, 105, (barW - 98) * pct, 6);
         } else {
-            fill(100, 245, 120);
+            fill(110, 240, 125);
             textAlign("left");
-            text(job.itemId + " is FINISHED and ready to pick up!", 86, jobY + 35, 19);
-            button(canvas.width - 250, jobY + 9, 215, 40, [42, 138, 52], function() {
+            text(job.itemId + " ready", 74, 104, 16);
+            button(20 + barW - 122, 82, 110, 32, [45, 138, 55], function() {
                 var res = collectBlacksmithJob(player);
                 if (res.ok) {
                     buy.play();
-                    popUps.push(new popUp("Collected " + res.itemId + "!", canvas.width / 2, canvas.height / 2, 36, 220));
                 } else {
-                    popUps.push(new popUp(res.reason, canvas.width / 2, canvas.height / 2, 28, 160));
+                    popUps.push(new popUp(res.reason, canvas.width / 2, canvas.height / 2, 26, 140));
                 }
-            }, ["Collect " + job.itemId, 16]);
+            }, ["Collect", 15]);
+        }
+        contentTop = 138;
+    }
+
+    // Build item entries for current tab
+    var entries = [];
+    if (blacksmithTab === "premade") {
+        for (var i = 0; i < PREMADE_SWORDS.length; i++) {
+            entries.push({ kind: "premade", id: PREMADE_SWORDS[i].id, data: PREMADE_SWORDS[i] });
+        }
+    } else {
+        var rList = blacksmithTab === "weapons" ? BLACKSMITH_RECIPES.weapons : BLACKSMITH_RECIPES.armor;
+        for (var i = 0; i < rList.length; i++) {
+            entries.push({ kind: "recipe", id: rList[i].id, data: rList[i] });
         }
     }
 
-    // Tab Body
-    var bodyY = 206;
-    if (blacksmithTab === "premade") {
-        var premades = [
-            { id: "Long Sword",    cost: 500,      ownIdx: 0 },
-            { id: "Penatrator",    cost: 10000,    ownIdx: 1 },
-            { id: "Dagmor",        cost: 100000,   ownIdx: 8 },
-            { id: "Dragon Slayer", cost: 15000000, ownIdx: 9 }
-        ];
-        var colW = Math.floor((canvas.width - 60) / 2);
-        for (var i = 0; i < premades.length; i++) {
-            var pr = premades[i];
-            var col = i % 2;
-            var row = Math.floor(i / 2);
-            var cx = 20 + col * (colW + 20);
-            var cy = bodyY + row * 92;
-            var isOwned = owns[pr.ownIdx] != "0";
-            var st = SWORD_STATS[pr.id];
+    // Left clean item grid (just icon + name — no stat spam!)
+    var sidebarW = blacksmithSelected ? 290 : 0;
+    var availW = canvas.width - 40 - (sidebarW ? sidebarW + 20 : 0);
+    var cols = Math.max(1, Math.min(3, Math.floor((availW + 12) / 225)));
+    var tileW = Math.min(260, Math.floor((availW - (cols - 1) * 12) / cols));
+    var tileH = 58;
+    var tileGap = 12;
 
-            fill(0, 0, 0);
-            rect(cx - 2, cy - 2, colW + 4, 80);
-            fill(58, 48, 42);
-            rect(cx, cy, colW, 76);
-            drawItemIcon(cx + 12, cy + 14, 48, pr.id);
+    for (var i = 0; i < entries.length; i++) {
+        var ent = entries[i];
+        var col = i % cols;
+        var row = Math.floor(i / cols);
+        var tx = 20 + col * (tileW + tileGap);
+        var ty = contentTop + row * (tileH + tileGap);
+        if (ty + tileH > canvas.height - 70) continue;
 
-            fill(255, 255, 255);
-            textAlign("left");
-            text(pr.id + "  (DMG " + st.dmg + " • KB " + st.kb + ")", cx + 72, cy + 28, 17);
-            fill(215, 210, 200);
-            text(st.desc, cx + 72, cy + 52, 13);
-
-            (function(item) {
-                button(cx + colW - 185, cy + 16, 170, 44, isOwned ? [65, 110, 65] : [112, 62, 16], function() {
-                    buyOrEquipPremadeSword(item.id, item.cost, item.ownIdx);
-                }, [isOwned ? "Equip [OWNED]" : (item.cost + " Gems"), 15]);
-            })(pr);
+        var isSel = blacksmithSelected && blacksmithSelected.id === ent.id;
+        var isHover = mouseX >= tx && mouseX <= tx + tileW && mouseY >= ty && mouseY <= ty + tileH;
+        if (isHover && clicked) {
+            blacksmithSelected = ent;
+            clicked = false;
         }
-    } else {
-        var list = blacksmithTab === "weapons" ? BLACKSMITH_RECIPES.weapons : BLACKSMITH_RECIPES.armor;
-        var colW = Math.floor((canvas.width - 60) / 2);
-        var cardH = 64;
-        var rowGap = 8;
 
-        for (var i = 0; i < list.length; i++) {
-            var rec = list[i];
-            var col = i % 2;
-            var row = Math.floor(i / 2);
-            var cx = 20 + col * (colW + 20);
-            var cy = bodyY + row * (cardH + rowGap);
-            if (cy + cardH > canvas.height - 64) continue;
+        fill(isSel ? 230 : 0, isSel ? 175 : 0, isSel ? 65 : 0);
+        rect(tx - 2, ty - 2, tileW + 4, tileH + 4);
+        fill(isSel ? 76 : (isHover ? 66 : 54), isSel ? 64 : (isHover ? 58 : 48), isSel ? 54 : (isHover ? 52 : 44));
+        rect(tx, ty, tileW, tileH);
 
+        drawItemIcon(tx + 10, ty + 10, 38, ent.id);
+        fill(255, 255, 255);
+        textAlign("left");
+        text(ent.id, tx + 58, ty + 35, 15);
+    }
+
+    // On-select Right Detail Sidebar (ONLY appears when an item is selected!)
+    if (blacksmithSelected) {
+        var sx = canvas.width - sidebarW - 20;
+        var sy = contentTop;
+        var sh = Math.min(430, canvas.height - contentTop - 24);
+        var itemId = blacksmithSelected.id;
+
+        fill(0, 0, 0);
+        rect(sx - 3, sy - 3, sidebarW + 6, sh + 6);
+        fill(36, 33, 32);
+        rect(sx, sy, sidebarW, sh);
+
+        // Close sidebar button
+        button(sx + sidebarW - 34, sy + 8, 26, 26, [80, 44, 44], function() {
+            blacksmithSelected = null;
+        }, ["X", 14]);
+
+        // Icon + Name
+        drawItemIcon(sx + Math.round((sidebarW - 64) / 2), sy + 20, 64, itemId);
+        fill(255, 255, 255);
+        textAlign("center");
+        text(itemId, sx + sidebarW / 2, sy + 106, 20);
+
+        fill(70, 64, 60);
+        rect(sx + 18, sy + 118, sidebarW - 36, 2);
+
+        // Simple stats (only the 1-2 numbers that matter)
+        var cy = sy + 146;
+        textAlign("left");
+        if (SWORD_STATS[itemId]) {
+            fill(235, 225, 215);
+            text("Damage: " + SWORD_STATS[itemId].dmg, sx + 22, cy, 16);
+            cy += 26;
+        } else if (TOOL_STATS[itemId]) {
+            fill(235, 225, 215);
+            text("Power: " + TOOL_STATS[itemId].power, sx + 22, cy, 16);
+            cy += 26;
+        } else if (ARMOR_STATS[itemId]) {
+            fill(235, 225, 215);
+            text("Defense: +" + ARMOR_STATS[itemId].defense, sx + 22, cy, 16);
+            cy += 24;
+            fill(185, 180, 175);
+            text("Slot: " + ARMOR_STATS[itemId].slot, sx + 22, cy, 14);
+            cy += 24;
+        }
+
+        cy += 8;
+        if (blacksmithSelected.kind === "premade") {
+            var pr = blacksmithSelected.data;
+            var isOwned = owns[pr.ownIdx] != "0";
+            fill(isOwned ? 120 : (gems >= pr.cost ? 245 : 230), isOwned ? 235 : (gems >= pr.cost ? 215 : 115), isOwned ? 130 : 100);
+            text(isOwned ? "Owned" : ("Cost: " + pr.cost + " Gems"), sx + 22, cy, 16);
+
+            button(sx + 22, sy + sh - 58, sidebarW - 44, 42, isOwned ? [62, 115, 62] : [132, 74, 22], function() {
+                buyOrEquipPremadeSword(pr.id, pr.cost, pr.ownIdx);
+            }, [isOwned ? "Equip" : "Buy", 17]);
+        } else {
+            var rec = blacksmithSelected.data;
             var canAfford = !player.blacksmithJob && gems >= rec.gems;
-            var matParts = [];
+
+            fill(190, 185, 180);
+            text("Time: " + rec.durationSec + "s", sx + 22, cy, 14);
+            cy += 24;
+
+            fill(gems >= rec.gems ? 150 : 235, gems >= rec.gems ? 235 : 120, gems >= rec.gems ? 150 : 115);
+            text("Gems: " + rec.gems, sx + 22, cy, 15);
+            cy += 22;
+
             for (var mKey in rec.materials) {
                 var have = getInventoryItemCount(player, mKey);
                 var need = rec.materials[mKey];
-                if (have < need) canAfford = false;
-                matParts.push(mKey + " " + have + "/" + need);
+                var ok = have >= need;
+                if (!ok) canAfford = false;
+                fill(ok ? 150 : 235, ok ? 235 : 120, ok ? 150 : 115);
+                text(mKey + ": " + have + " / " + need, sx + 22, cy, 15);
+                cy += 22;
             }
 
-            fill(0, 0, 0);
-            rect(cx - 2, cy - 2, colW + 4, cardH + 4);
-            fill(56, 48, 44);
-            rect(cx, cy, colW, cardH);
-
-            drawItemIcon(cx + 8, cy + 10, 42, rec.id);
-
-            var statTxt = "";
-            if (SWORD_STATS[rec.id]) statTxt = "DMG " + SWORD_STATS[rec.id].dmg;
-            else if (TOOL_STATS[rec.id]) statTxt = "Power " + TOOL_STATS[rec.id].power;
-            else if (ARMOR_STATS[rec.id]) statTxt = "+" + ARMOR_STATS[rec.id].defense + " DEF";
-
-            fill(255, 255, 255);
-            textAlign("left");
-            text(rec.id + " (" + statTxt + ") • " + rec.durationSec + "s", cx + 60, cy + 23, 15);
-
-            fill(canAfford ? 150 : 235, canAfford ? 240 : 145, canAfford ? 150 : 135);
-            text(matParts.join("  •  ") + "  •  " + rec.gems + " Gems", cx + 60, cy + 47, 12);
-
-            (function(recipe, affordable) {
-                var btnLabel = player.blacksmithJob ? "Busy" : ("Forge (" + recipe.durationSec + "s)");
-                var btnCol = player.blacksmithJob ? [70, 70, 70] : (affordable ? [152, 82, 22] : [90, 52, 46]);
-                button(cx + colW - 118, cy + 11, 108, 42, btnCol, function() {
-                    var res = startBlacksmithJob(player, recipe);
-                    if (res.ok) {
-                        buy.play();
-                        popUps.push(new popUp("Forging " + recipe.id + " (" + recipe.durationSec + "s)", canvas.width / 2, canvas.height / 2, 30, 180));
-                    } else {
-                        popUps.push(new popUp(res.reason, canvas.width / 2, canvas.height / 2, 26, 150));
-                    }
-                }, [btnLabel, 14]);
-            })(rec, canAfford);
+            var btnLabel = player.blacksmithJob ? "Busy" : "Forge";
+            var btnCol = player.blacksmithJob ? [72, 72, 72] : (canAfford ? [146, 80, 22] : [86, 52, 48]);
+            button(sx + 22, sy + sh - 58, sidebarW - 44, 42, btnCol, function() {
+                var res = startBlacksmithJob(player, rec);
+                if (res.ok) {
+                    buy.play();
+                } else {
+                    popUps.push(new popUp(res.reason, canvas.width / 2, canvas.height / 2, 26, 140));
+                }
+            }, [btnLabel, 17]);
         }
     }
 
     // Back button
-    button(20, canvas.height - 58, 110, 46, [102, 51, 0], function() {
+    button(20, canvas.height - 58, 106, 44, [102, 51, 0], function() {
+        blacksmithSelected = null;
         scene = "adventure";
         buy.play();
-    }, ["Back", 18]);
+    }, ["Back", 17]);
 
     for (var i = popUps.length - 1; i >= 0; i--) {
         popUps[i].draw();

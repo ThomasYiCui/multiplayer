@@ -166,9 +166,18 @@ function collideCircleRect(rx, ry, rw, rh, t) {
     if (dSq < r * r) {
         if (dSq > 0.0001) {
             var d = Math.sqrt(dSq);
+            var nx = dx / d;
+            var ny = dy / d;
             var push = r - d;
-            t.x += (dx / d) * push;
-            t.y += (dy / d) * push;
+            t.x += nx * push;
+            t.y += ny * push;
+            if (!t.player && typeof t.aX === "number" && typeof t.aY === "number") {
+                var dot = t.aX * nx + t.aY * ny;
+                if (dot < 0) {
+                    t.aX -= dot * nx;
+                    t.aY -= dot * ny;
+                }
+            }
         } else {
             // Inside center — push out along shallowest axis
             var leftPen = t.x - rx;
@@ -176,10 +185,10 @@ function collideCircleRect(rx, ry, rw, rh, t) {
             var topPen = t.y - ry;
             var botPen = (ry + rh) - t.y;
             var m = Math.min(leftPen, rightPen, topPen, botPen);
-            if (m === leftPen) t.x = rx - r;
-            else if (m === rightPen) t.x = rx + rw + r;
-            else if (m === topPen) t.y = ry - r;
-            else t.y = ry + rh + r;
+            if (m === leftPen) { t.x = rx - r; if (!t.player && t.aX > 0) t.aX = 0; }
+            else if (m === rightPen) { t.x = rx + rw + r; if (!t.player && t.aX < 0) t.aX = 0; }
+            else if (m === topPen) { t.y = ry - r; if (!t.player && t.aY > 0) t.aY = 0; }
+            else { t.y = ry + rh + r; if (!t.player && t.aY < 0) t.aY = 0; }
         }
     }
 }
@@ -841,15 +850,6 @@ function addResourceToBag(itemName, qty) {
     } else {
         if (!player.bag) player.bag = {};
         player.bag[itemName] = (player.bag[itemName] || 0) + qty;
-    }
-    if (typeof popUps !== "undefined") {
-        popUps.push(new popUp(
-            "+" + qty + " " + itemName,
-            canvas.width / 2 + random(-55, 55),
-            canvas.height / 2 - 42 + random(-18, 18),
-            22,
-            135
-        ));
     }
 }
 

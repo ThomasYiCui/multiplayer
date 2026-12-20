@@ -172,7 +172,7 @@ function syncPlayerDerivedStats(p) {
         p.weponKnockback = st.kb;
     }
 
-    // 3. Recompute total armorPoint from the 3 armor slots (Helmet + Chestplate + Leggings)
+    // 3. Recompute total armorPoint from the 3 armor slots + Tank skill bonuses
     var totalDef = 0;
     var slots = ["helmet", "chestplate", "leggings"];
     for (var s = 0; s < slots.length; s++) {
@@ -181,7 +181,15 @@ function syncPlayerDerivedStats(p) {
             totalDef += ARMOR_STATS[piece.id].defense;
         }
     }
+    if (typeof getPlayerSkillBonuses === "function") {
+        totalDef += getPlayerSkillBonuses(p).bonusDefense;
+    }
     p.armorPoint = totalDef;
+
+    // 3b. Recompute skill-tree derived pools, speed, regen & spell unlocks
+    if (typeof recomputePlayerSkillStats === "function") {
+        recomputePlayerSkillStats(p);
+    }
 
     // 4. Rebuild resource summary map (p.bag) across both hotbar and main 20-slot grid
     var bagSummary = {};

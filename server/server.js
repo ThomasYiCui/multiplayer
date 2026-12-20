@@ -13,15 +13,15 @@ const server = new GameServer({
 const SIM_SCALE = 2.0;
 
 const BASE_WALLS = [
-    { x: -230, y: -650, w: 60, h: 575 },
-    { x: -230, y: 100, w: 60, h: 550 },
-    { x: -230, y: 600, w: 1059, h: 130 },
-    { x: -230, y: -700, w: 1000, h: 130 },
-    { x: 770, y: -700, w: 60, h: 1360 },
-    { x: 50, y: -425, w: 200, h: 175 },
-    { x: 300, y: -425, w: 200, h: 175 },
-    { x: 50, y: -125, w: 200, h: 175 },
-    { x: 300, y: -125, w: 200, h: 175 }
+    { x: -230, y: -640, w: 1000, h: 70 },
+    { x: -230, y: -605, w: 60, h: 530 },
+    { x: -230, y: 145, w: 60, h: 505 },
+    { x: 770, y: -655, w: 60, h: 1315 },
+    { x: -230, y: 650, w: 1059, h: 80 },
+    { x: 50, y: -380, w: 200, h: 130 },
+    { x: 300, y: -380, w: 200, h: 130 },
+    { x: 50, y: -80, w: 200, h: 130 },
+    { x: 300, y: -80, w: 200, h: 130 }
 ];
 
 const CORRIDOR_DUNGEON_WALLS = [
@@ -273,6 +273,8 @@ function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
         spawnRoom: extra.spawnRoom !== undefined ? extra.spawnRoom : -1,
         aX: 0,
         aY: 0,
+        vx: 0,
+        vy: 0,
         type,
         team,
         ownerId: extra.ownerId || null,
@@ -316,12 +318,44 @@ function serializeNpc(n) {
         team: n.team,
         x: Math.round(n.x * 10) / 10,
         y: Math.round(n.y * 10) / 10,
+        aX: Math.round(n.aX * 100) / 100,
+        aY: Math.round(n.aY * 100) / 100,
+        vx: Math.round((n.vx || 0) * 100) / 100,
+        vy: Math.round((n.vy || 0) * 100) / 100,
         r: Math.round(n.r * 1000) / 1000,
         rChange: Math.round(n.rChange * 1000) / 1000,
         hp: Math.round(n.hp * 10) / 10,
         maxHp: n.maxHp,
         spawnRoom: n.spawnRoom
     };
+}
+
+// Tick-rate-invariant continuous-time exponential damping (100 Hz canonical ref units).
+// Identical formula runs on every client so knockback trajectories match to sub-pixel precision.
+function stepVelocityAnalytical(ent, stepUnits) {
+    if (stepUnits <= 0) return;
+    const w = ent.weight !== undefined ? ent.weight : 0.95;
+    if (Math.abs(ent.aX) < 0.001 && Math.abs(ent.aY) < 0.001) {
+        ent.aX = 0;
+        ent.aY = 0;
+        return;
+    }
+    if (w <= 0.001) {
+        ent.aX = 0;
+        ent.aY = 0;
+        return;
+    }
+    if (w >= 0.9999) {
+        ent.x += ent.aX * stepUnits;
+        ent.y += ent.aY * stepUnits;
+        return;
+    }
+    const damp = Math.pow(w, stepUnits);
+    const factor = (1 - damp) / (-Math.log(w));
+    ent.x += ent.aX * factor;
+    ent.y += ent.aY * factor;
+    ent.aX *= damp;
+    ent.aY *= damp;
 }
 
 function getAllPlayersList() {
@@ -467,16 +501,34 @@ function cleanupEmptyDungeons() {
 function collideNpcWithWalls(n, walls) {
     for (let i = 0; i < walls.length; i += 1) {
         const w = walls[i];
-        if (n.x + n.size > w.x && n.x - n.size < w.x + w.w && n.y + n.size > w.y && n.y - n.size < w.y + w.h) {
-            n.x -= n.aX;
-            n.y -= n.aY;
-            if (!(n.x + n.size < w.x + n.spd * 2 || n.x - n.size > w.x + w.w - n.spd * 2)) {
-                if (n.y < w.y + w.h / 2) n.y = w.y - n.size;
-                else n.y = w.y + w.h + n.size;
-            }
-            if (!(n.y + n.size < w.y + n.spd * 2 || n.y - n.size > w.y + w.h - n.spd * 2)) {
-                if (n.x < w.x + w.w / 2) n.x = w.x - n.size;
-                else n.x = w.x + w.w + n.size;
+        const cx = Math.max(w.x, Math.min(n.x, w.x + w.w));
+        const cy = Math.max(w.y, Math.min(n.y, w.y + w.h));
+        const dx = n.x - cx;
+        const dy = n.y - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < n.size * n.size) {
+            if (d2 > 0.0001) {
+                const d = Math.sqrt(d2);
+                const nx = dx / d;
+                const ny = dy / d;
+                const push = n.size - d;
+                n.x += nx * push;
+                n.y += ny * push;
+                const dot = n.aX * nx + n.aY * ny;
+                if (dot < 0) {
+                    n.aX -= dot * nx;
+                    n.aY -= dot * ny;
+                }
+            } else {
+                const leftPen = (n.x - w.x) + n.size;
+                const rightPen = (w.x + w.w - n.x) + n.size;
+                const topPen = (n.y - w.y) + n.size;
+                const botPen = (w.y + w.h - n.y) + n.size;
+                const minP = Math.min(leftPen, rightPen, topPen, botPen);
+                if (minP === leftPen) { n.x = w.x - n.size; if (n.aX > 0) n.aX = 0; }
+                else if (minP === rightPen) { n.x = w.x + w.w + n.size; if (n.aX < 0) n.aX = 0; }
+                else if (minP === topPen) { n.y = w.y - n.size; if (n.aY > 0) n.aY = 0; }
+                else { n.y = w.y + w.h + n.size; if (n.aY < 0) n.aY = 0; }
             }
         }
     }
@@ -534,8 +586,9 @@ function handleNpcDeath(n, killerId) {
     }
 }
 
-function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
+function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
     if (scenePlayers.length === 0 || npcMap.size === 0) return;
+    const su = stepUnits || SIM_SCALE;
 
     const list = Array.from(npcMap.values());
     const walls = sceneName === 'adventure'
@@ -568,8 +621,8 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
         // Apply status effects (fire, decay, lightningS)
         for (let eIdx = n.effects.length - 1; eIdx >= 0; eIdx -= 1) {
             const eff = n.effects[eIdx];
-            n.hp -= (eff.dps || 0) * SIM_SCALE;
-            eff.ticks -= SIM_SCALE;
+            n.hp -= (eff.dps || 0) * su;
+            eff.ticks -= su;
             if (eff.ticks <= 0) n.effects.splice(eIdx, 1);
         }
         if (n.hp <= 0) {
@@ -591,15 +644,15 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
         }
 
         if (sceneName === 'adventure' && nearestPlayerDist > 2400) {
+            n.vx = 0;
+            n.vy = 0;
             continue;
         }
 
-        // Velocity & damping
-        n.x += n.aX;
-        n.y += n.aY;
-        const damp = Math.pow(n.weight, SIM_SCALE);
-        n.aX *= damp;
-        n.aY *= damp;
+        // Exact continuous-time velocity & exponential damping (100% identical to client)
+        stepVelocityAnalytical(n, su);
+        n.vx = 0;
+        n.vy = 0;
 
         // Find target (nearest player or opposing team NPC within range)
         let target = null;
@@ -705,7 +758,7 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
 
             // Movement: Slime jump vs continuous chase
             if (SLIME_TYPES.has(n.type)) {
-                n.jumpCool -= SIM_SCALE;
+                n.jumpCool -= su;
                 if (n.jumpCool <= 0) {
                     if (n.closestX < n.x || Math.random() < 0.1) n.aX -= n.spd + rand(-0.1, 0.1);
                     else if (n.closestX > n.x || Math.random() < 0.1) n.aX += n.spd + rand(-0.1, 0.1);
@@ -714,11 +767,13 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
                     n.jumpCool = n.jumpReset + rand(-10, 10);
                 }
             } else {
-                n.x += Math.cos(n.r + n.rChange) * n.spd * SIM_SCALE;
-                n.y += Math.sin(n.r + n.rChange) * n.spd * SIM_SCALE;
+                n.vx = Math.cos(n.r + n.rChange) * n.spd;
+                n.vy = Math.sin(n.r + n.rChange) * n.spd;
+                n.x += n.vx * su;
+                n.y += n.vy * su;
             }
         } else if (SLIME_TYPES.has(n.type)) {
-            n.jumpCool -= SIM_SCALE;
+            n.jumpCool -= su;
             if (n.jumpCool <= 0) {
                 n.aX += rand(-n.spd * 0.4, n.spd * 0.4);
                 n.aY += rand(-n.spd * 0.4, n.spd * 0.4);
@@ -726,7 +781,7 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
             }
         }
 
-        n.lastAttack -= SIM_SCALE;
+        n.lastAttack -= su;
         if (walls.length > 0) collideNpcWithWalls(n, walls);
     }
 
@@ -752,9 +807,15 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers) {
     }
 }
 
-// 50 Hz simulation, 20 Hz spatial-filtered NPC sync per player
+// 50 Hz simulation using exact wall-clock dt, 25 Hz spatial-filtered NPC sync per player
+let lastSimTickTime = Date.now();
 server.set_tick_rate(50, () => {
     serverTick += 1;
+    const nowSim = Date.now();
+    const dtSec = Math.min(0.05, Math.max(0.005, (nowSim - lastSimTickTime) / 1000));
+    lastSimTickTime = nowSim;
+    const stepUnits = dtSec * 100;
+
     if (players.size === 0) return;
 
     maintainOverworldSpawns();
@@ -770,10 +831,10 @@ server.set_tick_rate(50, () => {
     }
 
     // Step overworld & any active dungeons
-    stepSceneNpcs('adventure', overworldNpcs, playersByScene.get('adventure') || []);
+    stepSceneNpcs('adventure', overworldNpcs, playersByScene.get('adventure') || [], stepUnits);
     for (const [dName, d] of Object.entries(dungeons)) {
         if (d.active) {
-            stepSceneNpcs(dName, d.npcs, playersByScene.get(dName) || []);
+            stepSceneNpcs(dName, d.npcs, playersByScene.get(dName) || [], stepUnits);
         }
     }
 
@@ -798,7 +859,7 @@ server.set_tick_rate(50, () => {
         }
     }
 
-    // 20 Hz state sync (every 2-3 ticks)
+    // 25 Hz state sync (every 2 ticks) with per-client hitSeq acknowledgement
     if (serverTick % 2 === 0) {
         for (const [cid, p] of players.entries()) {
             const client = server.get_client(cid);
@@ -807,6 +868,7 @@ server.set_tick_rate(50, () => {
             client.send_packet({
                 type: 'npcs_state',
                 scene: activeScene,
+                ackHitSeq: p.lastHitSeq || 0,
                 npcs: getNearbySerializedNpcs(activeScene, p.x, p.y)
             });
         }
@@ -836,6 +898,7 @@ server.on_connect((client) => {
         attacking: true,
         invuln: false,
         swingDir: 1,
+        lastHitSeq: 0,
         _lastNodeSyncX: 200,
         _lastNodeSyncY: 0
     };
@@ -1009,6 +1072,12 @@ server.on_recieve((json, client, reply) => {
 
     // 3. Zero-lag enemy hit validation & immediate broadcast
     if (json.type === 'hit_enemy') {
+        const attacker = players.get(client.id);
+        const hitSeq = typeof json.hitSeq === 'number' && Number.isFinite(json.hitSeq) ? json.hitSeq : 0;
+        if (attacker && hitSeq > (attacker.lastHitSeq || 0)) {
+            attacker.lastHitSeq = hitSeq;
+        }
+
         const sceneName = typeof json.scene === 'string' && dungeons[json.scene] ? json.scene : 'adventure';
         const map = getNpcMapForScene(sceneName);
         if (!map) return;
@@ -1055,9 +1124,30 @@ server.on_recieve((json, client, reply) => {
                 y: Math.round(n.y * 10) / 10,
                 kbX,
                 kbY,
+                hitSeq,
                 attackerId: client.id
             });
         }
+        return;
+    }
+
+    // 3b. Mage/Support path AoE heal pulse relay
+    if (json.type === 'support_heal') {
+        const p = players.get(client.id);
+        if (!p) return;
+        const sceneName = typeof json.scene === 'string' && dungeons[json.scene] ? json.scene : 'adventure';
+        const pct = Math.min(0.6, Math.max(0.05, Number(json.pct) || 0.25));
+        const radius = Math.min(450, Math.max(100, Number(json.radius) || 320));
+        broadcastToScene(sceneName, {
+            type: 'support_heal',
+            casterId: client.id,
+            casterName: client.name,
+            scene: sceneName,
+            x: p.x,
+            y: p.y,
+            radius,
+            pct
+        }, client.id);
         return;
     }
 
