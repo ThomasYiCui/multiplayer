@@ -16,6 +16,7 @@ function RemotePlayer(data) {
     this.armor = data.armor || "none";
     this.weapon = data.weapon || "Iron Sword";
     this.attacking = data.attacking !== undefined ? data.attacking : true;
+    this.invuln = Boolean(data.invuln);
     this.size = 20;
 }
 
@@ -41,6 +42,7 @@ RemotePlayer.prototype.updateFromServer = function(data) {
     if (typeof data.armor === "string") this.armor = data.armor;
     if (typeof data.weapon === "string") this.weapon = data.weapon;
     if (typeof data.attacking === "boolean") this.attacking = data.attacking;
+    if (typeof data.invuln === "boolean") this.invuln = data.invuln;
     if (typeof data.name === "string") this.name = data.name;
     if (typeof data.color === "string") this.color = data.color;
 };
@@ -72,15 +74,22 @@ RemotePlayer.prototype.draw = function() {
         return;
     }
 
-    // Body (exact Adventure Game 1.0 graphic)
-    fill(0, 0, 0);
+    // Body (exact Adventure Game 1.0 graphic + dodge i-frame visual)
+    let ba = this.invuln ? 0.65 : 1;
+    fill(0, 0, 0, ba);
     ellipse(sx, sy, 23, 23, 0);
-    fill(255, 200, 155);
+    fill(255, 200, 155, ba);
     ellipse(sx, sy, 20, 20, 0);
 
     // Exact 1.0 armor visual
     if (typeof drawPlayerArmor === "function") {
         drawPlayerArmor(this.x, this.y, this.armor);
+    }
+
+    if (this.invuln) {
+        strokeWeight(3);
+        stroke(170, 245, 255, 0.85);
+        eEllipse(sx, sy, 26, 26, 0);
     }
 
     // Health bar (exact 1.0 style)
@@ -119,7 +128,52 @@ RemotePlayer.prototype.draw = function() {
     let lastSentScene = null;
     let lastSentWeapon = null;
     let lastSentArmor = null;
+    let lastSentInvuln = false;
     let selfDisplayName = null;
+
+    function findWorldNodeIndex(id) {
+        if (typeof worldNodes === "undefined" || !Array.isArray(worldNodes)) return -1;
+        for (let i = 0; i < worldNodes.length; i++) {
+            if (worldNodes[i] && worldNodes[i].id === id) return i;
+        }
+        return -1;
+    }
+
+    function syncWorldNodes(serverNodes, fullReset) {
+        if (typeof worldNodes === "undefined" || !Array.isArray(worldNodes) || !Array.isArray(serverNodes)) return;
+        const now = Date.now();
+        if (fullReset) {
+            worldNodes.length = 0;
+        }
+
+        const byId = new Map();
+        for (let i = 0; i < worldNodes.length; i++) {
+            if (worldNodes[i] && worldNodes[i].id) byId.set(worldNodes[i].id, worldNodes[i]);
+        }
+
+        const seen = new Set();
+        for (let i = 0; i < serverNodes.length; i++) {
+            const sn = serverNodes[i];
+            if (!sn || !sn.id) continue;
+            seen.add(sn.id);
+            let existing = byId.get(sn.id);
+            if (existing) {
+                existing.depleted = Boolean(sn.depleted);
+                const hitGrace = (now - (existing._lastLocalHitAt || 0)) < 250;
+                if (!hitGrace || sn.hp < existing.hp) {
+                    existing.hp = sn.hp;
+                }
+            } else if (typeof WorldNode === "function") {
+                worldNodes.push(new WorldNode(sn));
+            }
+        }
+
+        for (let i = worldNodes.length - 1; i >= 0; i--) {
+            if (!worldNodes[i] || !seen.has(worldNodes[i].id)) {
+                worldNodes.splice(i, 1);
+            }
+        }
+    }
 
     function getSavedName() {
         try {
@@ -224,6 +278,7 @@ RemotePlayer.prototype.draw = function() {
         lastSentScene = currentScene;
         lastSentWeapon = activeWeapon;
         lastSentArmor = localPlayer.armor;
+        lastSentInvuln = Boolean(localPlayer.invulnFrames > 0);
 
         net.send_packet({
             type: "player_state",
@@ -237,7 +292,8 @@ RemotePlayer.prototype.draw = function() {
             upgrades: localPlayer.upgrades,
             armor: localPlayer.armor || "none",
             weapon: activeWeapon,
-            attacking: Boolean(localPlayer.attacking)
+            attacking: Boolean(localPlayer.attacking),
+            invuln: lastSentInvuln
         });
     }
 
@@ -330,8 +386,73 @@ RemotePlayer.prototype.draw = function() {
                     if (Array.isArray(json.npcs)) {
                         syncNpcsList("adventure", json.npcs, true);
                     }
+                    if (Array.isArray(json.nodes)) {
+                        syncWorldNodes(json.nodes, true);
+                    }
                     if (typeof player !== "undefined" && player) {
                         sendLocalPlayerState(player, typeof scene === "string" ? scene : "adventure");
+                    }
+                    break;
+                }
+
+                case "nodes_state": {
+                    if (Array.isArray(json.nodes)) {
+                        syncWorldNodes(json.nodes, false);
+                    }
+                    break;
+                }
+
+                case "node_hit": {
+                    const idx = findWorldNodeIndex(json.id);
+                    if (idx !== -1) {
+                        const nd = worldNodes[idx];
+                        if (json.attackerId === net.clientId) {
+                            nd.hp = Math.min(nd.hp, json.hp);
+                        } else {
+                            nd.hp = json.hp;
+                            nd.hitFlash = 8;
+                            nd.shake = 9;
+                            const pal = typeof NODE_PALETTES !== "undefined" && NODE_PALETTES[nd.kind];
+                            if (typeof spawnChipBurst === "function" && pal) {
+                                spawnChipBurst(nd.x, nd.y - (nd.category === "tree" ? 28 : 8), pal.chip, 4, 6);
+                            }
+                        }
+                    }
+                    break;
+                }
+
+                case "node_destroyed": {
+                    const idx = findWorldNodeIndex(json.id);
+                    if (idx !== -1) {
+                        const nd = worldNodes[idx];
+                        const pal = typeof NODE_PALETTES !== "undefined" && NODE_PALETTES[nd.kind];
+                        if (typeof spawnChipBurst === "function" && pal) {
+                            spawnChipBurst(nd.x, nd.y - 16, pal.chip, 12, 7);
+                            if (pal.leafChip) spawnChipBurst(nd.x, nd.y - nd.size * 2.2, pal.leafChip, 6, 8);
+                        }
+                        worldNodes.splice(idx, 1);
+                    }
+                    const participated =
+                        json.killerId === net.clientId ||
+                        (Array.isArray(json.participants) && json.participants.includes(net.clientId));
+                    if (participated && typeof addResourceToBag === "function") {
+                        addResourceToBag(json.dropItem, json.dropQty);
+                    }
+                    break;
+                }
+
+                case "node_respawned": {
+                    if (json.node && typeof WorldNode === "function" && Array.isArray(worldNodes)) {
+                        const idx = findWorldNodeIndex(json.node.id);
+                        if (idx !== -1) {
+                            worldNodes[idx].depleted = false;
+                            worldNodes[idx].hp = json.node.maxHp;
+                            worldNodes[idx].shake = 6;
+                        } else {
+                            const fresh = new WorldNode(json.node);
+                            fresh.shake = 6;
+                            worldNodes.push(fresh);
+                        }
                     }
                     break;
                 }
@@ -577,6 +698,16 @@ RemotePlayer.prototype.draw = function() {
             });
         },
 
+        reportNodeHit: function(node, dmg) {
+            if (!node || !node.id || !dmg || dmg <= 0) return;
+            if (!net || !net.connected) return;
+            net.send_packet({
+                type: "hit_node",
+                id: node.id,
+                dmg: dmg
+            });
+        },
+
         reportEnemyHit: function(enemy, currentScene, dmg, kbX, kbY, effects) {
             if (!enemy || !enemy.id || !dmg || dmg <= 0) return;
             const now = Date.now();
@@ -642,10 +773,12 @@ RemotePlayer.prototype.draw = function() {
 
                 if (localPlayer) {
                     const activeWeapon = (localPlayer.inventory && localPlayer.inventory[localPlayer.selectedInventory]) || localPlayer.wepon || "Iron Sword";
+                    const invulnNow = Boolean(localPlayer.invulnFrames > 0);
                     const urgent =
                         currentScene !== lastSentScene ||
                         activeWeapon !== lastSentWeapon ||
-                        localPlayer.armor !== lastSentArmor;
+                        localPlayer.armor !== lastSentArmor ||
+                        invulnNow !== lastSentInvuln;
                     if (urgent || (now - lastStateSentAt) >= 33) {
                         sendLocalPlayerState(localPlayer, currentScene);
                     }

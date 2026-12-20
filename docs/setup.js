@@ -84,6 +84,12 @@ function changeGems(add) {
 };
 function keysPressed(e) {
     // store an entry for every key pressed
+    if(e.keyCode === 73 && !keys[73] && typeof inventoryOpen !== "undefined") {
+        inventoryOpen = !inventoryOpen;
+    }
+    if(e.keyCode === 27 && typeof inventoryOpen !== "undefined" && inventoryOpen) {
+        inventoryOpen = false;
+    }
     keys[e.keyCode] = true;
     e.preventDefault();
 }

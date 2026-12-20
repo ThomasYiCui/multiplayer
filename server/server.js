@@ -108,12 +108,136 @@ const OVERWORLD_SPAWNS = [
 
 const players = new Map();       // clientId -> player snapshot
 const overworldNpcs = new Map(); // npcId -> npc state
+const worldNodes = new Map();    // nodeId -> resource node (trees, rocks, ores)
 const dungeons = {
     'Desert Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() },
     'Snow Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() },
     'Elf Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() },
     'Molten Dungeon': { active: false, layout: DESERT_LAYOUTS[0], npcs: new Map() }
 };
+
+function createSeededRng(seed) {
+    let s = seed >>> 0;
+    return function() {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+    };
+}
+
+function isBlockedWorldSpawn(x, y) {
+    if (x > -380 && x < 920 && y > -860 && y < 860) return true;
+    const portals = [
+        [-18550, 0],
+        [16550, 0],
+        [0, -19550],
+        [0, 17550]
+    ];
+    for (let i = 0; i < portals.length; i += 1) {
+        if (Math.hypot(x - portals[i][0], y - portals[i][1]) < 420) return true;
+    }
+    return false;
+}
+
+function generateServerWorldNodes() {
+    worldNodes.clear();
+    const rng = createSeededRng(133742);
+    const placedList = [];
+    let idNum = 1;
+
+    function addRegion(count, minX, maxX, minY, maxY, spec) {
+        let attempts = 0;
+        let placed = 0;
+        while (placed < count && attempts < count * 8) {
+            attempts += 1;
+            const x = Math.round(minX + rng() * (maxX - minX));
+            const y = Math.round(minY + rng() * (maxY - minY));
+            if (isBlockedWorldSpawn(x, y)) continue;
+            let overlap = false;
+            for (let i = 0; i < placedList.length; i += 1) {
+                if (Math.hypot(x - placedList[i].x, y - placedList[i].y) < 165) {
+                    overlap = true;
+                    break;
+                }
+            }
+            if (overlap) continue;
+            const node = {
+                id: `wn_${idNum++}`,
+                kind: spec.kind,
+                category: spec.category,
+                x,
+                y,
+                size: spec.size + Math.round((rng() - 0.5) * 6),
+                hp: spec.hp,
+                maxHp: spec.hp,
+                dropItem: spec.dropItem,
+                dropQty: spec.dropQty,
+                seed: Math.round(rng() * 1000) / 10,
+                depleted: false,
+                respawnAt: 0,
+                damagedBy: new Set()
+            };
+            worldNodes.set(node.id, node);
+            placedList.push(node);
+            placed += 1;
+        }
+    }
+
+    // Plains — Oak Trees, Stone Rocks, Copper Ore
+    addRegion(42, -3800, 2200, -2800, 2800, { kind: 'Oak Tree', category: 'tree', size: 26, hp: 70, dropItem: 'Wood', dropQty: 3 });
+    addRegion(20, -3500, 2000, -2400, 2400, { kind: 'Stone Rock', category: 'rock', size: 28, hp: 80, dropItem: 'Stone', dropQty: 3 });
+    addRegion(26, -3400, 1800, -2000, 2000, { kind: 'Copper Ore', category: 'ore', size: 28, hp: 90, dropItem: 'Copper Ore', dropQty: 3 });
+
+    // Desert — Desert Trees, Sandstone, Iron Ore & Coal
+    addRegion(28, -17500, -4900, -3200, 3200, { kind: 'Desert Tree', category: 'tree', size: 24, hp: 85, dropItem: 'Wood', dropQty: 3 });
+    addRegion(24, -17500, -4900, -3200, 3200, { kind: 'Sandstone Rock', category: 'rock', size: 30, hp: 100, dropItem: 'Stone', dropQty: 4 });
+    addRegion(28, -17500, -5000, -3000, 3000, { kind: 'Iron Ore', category: 'ore', size: 30, hp: 140, dropItem: 'Iron Ore', dropQty: 3 });
+    addRegion(20, -16500, -5000, -3000, 3000, { kind: 'Coal Ore', category: 'ore', size: 28, hp: 110, dropItem: 'Coal', dropQty: 3 });
+
+    // Snow — Pine Trees, Frost Rocks, Frostium Ore
+    addRegion(36, 3000, 16000, -3200, 3200, { kind: 'Pine Tree', category: 'tree', size: 27, hp: 110, dropItem: 'Wood', dropQty: 4 });
+    addRegion(20, 3000, 16000, -3000, 3000, { kind: 'Frost Rock', category: 'rock', size: 30, hp: 130, dropItem: 'Stone', dropQty: 4 });
+    addRegion(26, 3200, 16000, -3000, 3000, { kind: 'Frostium Ore', category: 'ore', size: 30, hp: 200, dropItem: 'Frostium Ore', dropQty: 3 });
+
+    // Forest — Tall Elf Trees, Stone Rocks, Mythril Ore
+    addRegion(44, -3800, 5000, -18500, -9300, { kind: 'Elf Tree', category: 'tree', size: 30, hp: 130, dropItem: 'Wood', dropQty: 5 });
+    addRegion(18, -3500, 4500, -18500, -9500, { kind: 'Stone Rock', category: 'rock', size: 30, hp: 150, dropItem: 'Stone', dropQty: 4 });
+    addRegion(24, -3500, 4500, -18500, -9500, { kind: 'Mythril Ore', category: 'ore', size: 30, hp: 260, dropItem: 'Mythril Ore', dropQty: 3 });
+
+    // Molten — Charred Trees, Obsidian Rocks, Magma Ore
+    addRegion(24, -3600, 4600, 9400, 17000, { kind: 'Charred Tree', category: 'tree', size: 27, hp: 150, dropItem: 'Wood', dropQty: 4 });
+    addRegion(22, -3600, 4600, 9400, 17000, { kind: 'Obsidian Rock', category: 'rock', size: 32, hp: 220, dropItem: 'Stone', dropQty: 5 });
+    addRegion(26, -3600, 4600, 9400, 17000, { kind: 'Magma Ore', category: 'ore', size: 32, hp: 320, dropItem: 'Magma Ore', dropQty: 3 });
+}
+
+function serializeNode(n) {
+    return {
+        id: n.id,
+        kind: n.kind,
+        category: n.category,
+        x: n.x,
+        y: n.y,
+        size: n.size,
+        hp: Math.round(n.hp),
+        maxHp: n.maxHp,
+        dropItem: n.dropItem,
+        dropQty: n.dropQty,
+        seed: n.seed,
+        depleted: n.depleted
+    };
+}
+
+function getNearbySerializedNodes(px, py) {
+    const list = [];
+    for (const n of worldNodes.values()) {
+        if (n.depleted) continue;
+        if (Math.hypot(n.x - px, n.y - py) <= 2800) {
+            list.push(serializeNode(n));
+        }
+    }
+    return list;
+}
+
+generateServerWorldNodes();
 
 let nextNpcId = 1;
 let nextMessageId = 1;
@@ -652,6 +776,27 @@ server.set_tick_rate(50, () => {
         }
     }
 
+    // Respawn depleted trees/rocks/ores once per second
+    if (serverTick % 50 === 0) {
+        const now = Date.now();
+        for (const n of worldNodes.values()) {
+            if (n.depleted && n.respawnAt > 0 && now >= n.respawnAt) {
+                n.depleted = false;
+                n.hp = n.maxHp;
+                n.respawnAt = 0;
+                n.damagedBy.clear();
+                const serialized = serializeNode(n);
+                for (const [cid, p] of players.entries()) {
+                    if (dungeons[p.scene]) continue;
+                    if (Math.hypot(n.x - p.x, n.y - p.y) <= 2800) {
+                        const c = server.get_client(cid);
+                        if (c) c.send_packet({ type: 'node_respawned', node: serialized });
+                    }
+                }
+            }
+        }
+    }
+
     // 20 Hz state sync (every 2-3 ticks)
     if (serverTick % 2 === 0) {
         for (const [cid, p] of players.entries()) {
@@ -686,7 +831,10 @@ server.on_connect((client) => {
         upgrades: 1,
         armor: 'none',
         weapon: 'Iron Sword',
-        attacking: true
+        attacking: true,
+        invuln: false,
+        _lastNodeSyncX: 200,
+        _lastNodeSyncY: 0
     };
     players.set(client.id, initialPlayer);
     maintainOverworldSpawns();
@@ -696,7 +844,8 @@ server.on_connect((client) => {
         selfId: client.id,
         selfName: client.name,
         players: getAllPlayersList(),
-        npcs: getNearbySerializedNpcs('adventure', initialPlayer.x, initialPlayer.y)
+        npcs: getNearbySerializedNpcs('adventure', initialPlayer.x, initialPlayer.y),
+        nodes: getNearbySerializedNodes(initialPlayer.x, initialPlayer.y)
     });
 
     client.broadcast({
@@ -731,7 +880,18 @@ server.on_recieve((json, client, reply) => {
         if (typeof json.armor === 'string') p.armor = json.armor;
         if (typeof json.weapon === 'string') p.weapon = json.weapon;
         if (typeof json.attacking === 'boolean') p.attacking = json.attacking;
+        if (typeof json.invuln === 'boolean') p.invuln = json.invuln;
         p.name = client.name;
+
+        // Refresh nearby resource nodes whenever player explores a new region
+        if (!dungeons[p.scene] && Math.hypot(p.x - (p._lastNodeSyncX || 0), p.y - (p._lastNodeSyncY || 0)) >= 650) {
+            p._lastNodeSyncX = p.x;
+            p._lastNodeSyncY = p.y;
+            client.send_packet({
+                type: 'nodes_state',
+                nodes: getNearbySerializedNodes(p.x, p.y)
+            });
+        }
 
         client.broadcast({
             type: 'player_state',
@@ -776,7 +936,54 @@ server.on_recieve((json, client, reply) => {
             scene: 'adventure',
             npcs: getNearbySerializedNpcs('adventure', p.x, p.y)
         });
+        p._lastNodeSyncX = p.x;
+        p._lastNodeSyncY = p.y;
+        client.send_packet({
+            type: 'nodes_state',
+            nodes: getNearbySerializedNodes(p.x, p.y)
+        });
         client.broadcast({ type: 'player_state', player: p });
+        return;
+    }
+
+    // 2b. Zero-lag tree chopping & ore mining sync
+    if (json.type === 'hit_node') {
+        const n = worldNodes.get(json.id);
+        if (!n || n.depleted) return;
+
+        const rawDmg = Number(json.dmg);
+        if (!Number.isFinite(rawDmg) || rawDmg <= 0) return;
+        const dmg = Math.min(500, rawDmg);
+
+        n.hp -= dmg;
+        n.damagedBy.add(client.id);
+
+        if (n.hp <= 0) {
+            n.hp = 0;
+            n.depleted = true;
+            n.respawnAt = Date.now() + (n.category === 'ore' ? 40000 : 28000);
+            const participants = Array.from(n.damagedBy);
+            if (!participants.includes(client.id)) participants.push(client.id);
+            n.damagedBy.clear();
+
+            broadcastToScene('adventure', {
+                type: 'node_destroyed',
+                id: n.id,
+                kind: n.kind,
+                dropItem: n.dropItem,
+                dropQty: n.dropQty,
+                killerId: client.id,
+                participants
+            });
+        } else {
+            broadcastToScene('adventure', {
+                type: 'node_hit',
+                id: n.id,
+                hp: Math.round(n.hp),
+                maxHp: n.maxHp,
+                attackerId: client.id
+            });
+        }
         return;
     }
 

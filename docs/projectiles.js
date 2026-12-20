@@ -119,6 +119,7 @@ projectile.prototype.update = function() {
     }
 };
 projectile.prototype.collide = function(t) {
+  if(t.player && t.invulnFrames > 0) return;
   let online = window.mp && window.mp.isOnline();
   let isNpc = !t.player;
   if(this.type === "Blue") {

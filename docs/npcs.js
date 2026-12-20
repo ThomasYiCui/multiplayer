@@ -971,14 +971,16 @@ npc.prototype.update = function() {
             }
         }
 
-        // Local melee contact damage from synced enemies
+        // Local melee contact damage from synced enemies (blocked during dodge i-frames!)
         if(this.team !== "ally" && this.dmgWay === "hit" && this.type !== "Guard") {
             if(dist(this.x, this.y, player.x, player.y) < this.atkRange && this.lastAttack <= 0) {
-                player.hp -= constrain(this.dmg - player.armorPoint, 1, 9007199250000);
-                this.lastAttack = this.reload;
-                var hitAng = atan2(this.y - player.y, this.x - player.x);
-                player.aX = -cos(hitAng) * this.knockBack;
-                player.aY = -sin(hitAng) * this.knockBack;
+                if(!player.invulnFrames || player.invulnFrames <= 0) {
+                    player.hp -= constrain(this.dmg - player.armorPoint, 1, 9007199250000);
+                    this.lastAttack = this.reload;
+                    var hitAng = atan2(this.y - player.y, this.x - player.x);
+                    player.aX = -cos(hitAng) * this.knockBack;
+                    player.aY = -sin(hitAng) * this.knockBack;
+                }
             }
         }
 
@@ -1010,11 +1012,13 @@ npc.prototype.update = function() {
         if(this.team !== "ally") {
             if(this.dmgWay == "hit") {
                 if(dist(this.x, this.y, this.player.x, this.player.y) < this.atkRange && this.lastAttack <= 0) {
-                    this.player.hp-=this.dmg;
-                    this.lastAttack = this.reload;
-                    var r = atan2(this.y - this.player.y, this.x - this.player.x);
-                    this.player.aX = -cos(r) * this.knockBack;
-                    this.player.aY = -sin(r) * this.knockBack;
+                    if(!this.player.invulnFrames || this.player.invulnFrames <= 0) {
+                        this.player.hp-=this.dmg;
+                        this.lastAttack = this.reload;
+                        var r = atan2(this.y - this.player.y, this.x - this.player.x);
+                        this.player.aX = -cos(r) * this.knockBack;
+                        this.player.aY = -sin(r) * this.knockBack;
+                    }
                 } 
             } else if(this.dmgWay == "shoot") {
                 if(this.lastAttack <= 0) {
@@ -1032,11 +1036,13 @@ npc.prototype.update = function() {
         if(this.team !== "ally") {
             if(this.dmgWay === "hit") {
                 if(dist(this.x, this.y, player.x, player.y) < this.atkRange && this.lastAttack <= 0) {
-                    player.hp-=constrain(this.dmg - player.armorPoint, 1, 9007199250000);
-                    this.lastAttack = this.reload;
-                    var r = atan2(this.y - player.y, this.x - player.x);
-                    player.aX = -cos(r) * this.knockBack;
-                    player.aY = -sin(r) * this.knockBack;
+                    if(!player.invulnFrames || player.invulnFrames <= 0) {
+                        player.hp-=constrain(this.dmg - player.armorPoint, 1, 9007199250000);
+                        this.lastAttack = this.reload;
+                        var r = atan2(this.y - player.y, this.x - player.x);
+                        player.aX = -cos(r) * this.knockBack;
+                        player.aY = -sin(r) * this.knockBack;
+                    }
                 }
             } else if(this.dmgWay == "shoot") {
                 if(this.lastAttack <= 0) {

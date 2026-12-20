@@ -68,9 +68,17 @@ function Player() {
     this.weponCollision = localStorage.getItem("weponCollision") || "30,45,60,75";
     this.weponCollision = this.weponCollision.split(",");
     this.weponKnockback = 1;
-    this.inventory = localStorage.getItem("inventory") || "Iron Sword,none,none,none"
+    this.inventory = localStorage.getItem("inventory") || "Iron Sword,none,Wood Pickaxe,Wood Axe"
     this.inventory = this.inventory.split(",")
     this.inventory[0] = this.inventory[0].replace("[", "");
+    if(!this.inventory[2] || this.inventory[2] === "none") this.inventory[2] = "Wood Pickaxe";
+    if(!this.inventory[3] || this.inventory[3] === "none") this.inventory[3] = "Wood Axe";
+    try {
+        this.bag = JSON.parse(localStorage.getItem("playerBag") || "{}");
+        if(!this.bag || typeof this.bag !== "object") this.bag = {};
+    } catch(e) {
+        this.bag = {};
+    }
     this.upgradeOn = parseInt(localStorage.getItem("upgradeOn")) || 1;
     this.upgrades = parseInt(localStorage.getItem("upgrades")) || 1;
     this.selectedInventory = 0;
@@ -83,6 +91,9 @@ function Player() {
     this.weponSpd = 0;
     this.chooseUpgrade = false;
     this.dashCool = 100;
+    this.invulnFrames = 0;
+    this.dodgeTrail = [];
+    this.gatherCool = 0;
 };
 player = new Player();
 
@@ -280,6 +291,77 @@ function drawPlayerWeapon(px, py, pr, item, attacking) {
         stroke(0, 0, 250);
         strokeWeight(7);
         eEllipse(px + cos(pr) * 37.5 - cam.x, py + sin(pr) * 37.5 - cam.y, 15, 15, 0);
+    } else if(typeof TOOL_STATS !== "undefined" && TOOL_STATS[item]) {
+        var tool = TOOL_STATS[item];
+        var sx = px - cam.x;
+        var sy = py - cam.y;
+        var perp = pr + Math.PI / 2;
+
+        // Wooden handle with crisp outline
+        strokeWeight(10);
+        stroke(0, 0, 0);
+        line(sx + cos(pr) * 24, sy + sin(pr) * 24, sx + cos(pr) * 76, sy + sin(pr) * 76);
+        strokeWeight(6);
+        stroke(tool.handleCol[0], tool.handleCol[1], tool.handleCol[2]);
+        line(sx + cos(pr) * 25, sy + sin(pr) * 25, sx + cos(pr) * 75, sy + sin(pr) * 75);
+
+        if(tool.kind === "pickaxe") {
+            // Angled twin-tip geometric pickaxe head
+            var hx = sx + cos(pr) * 68;
+            var hy = sy + sin(pr) * 68;
+            var tip1x = sx + cos(pr) * 60 + cos(perp) * 25;
+            var tip1y = sy + sin(pr) * 60 + sin(perp) * 25;
+            var tip2x = sx + cos(pr) * 60 - cos(perp) * 25;
+            var tip2y = sy + sin(pr) * 60 - sin(perp) * 25;
+
+            strokeWeight(12);
+            stroke(0, 0, 0);
+            line(hx, hy, tip1x, tip1y);
+            line(hx, hy, tip2x, tip2y);
+            strokeWeight(7);
+            stroke(tool.headCol[0], tool.headCol[1], tool.headCol[2]);
+            line(hx, hy, tip1x, tip1y);
+            line(hx, hy, tip2x, tip2y);
+
+            // Center cap square
+            fill(0, 0, 0);
+            ellipse(hx, hy, 7, 7, 0);
+            fill(tool.trimCol[0], tool.trimCol[1], tool.trimCol[2]);
+            ellipse(hx, hy, 5, 5, 0);
+        } else if(tool.kind === "axe") {
+            // Chunky geometric axe blade wedge
+            var b1x = sx + cos(pr) * 58 + cos(perp) * 2;
+            var b1y = sy + sin(pr) * 58 + sin(perp) * 2;
+            var b2x = sx + cos(pr) * 76 + cos(perp) * 2;
+            var b2y = sy + sin(pr) * 76 + sin(perp) * 2;
+            var b3x = sx + cos(pr) * 80 + cos(perp) * 24;
+            var b3y = sy + sin(pr) * 80 + sin(perp) * 24;
+            var b4x = sx + cos(pr) * 54 + cos(perp) * 22;
+            var b4y = sy + sin(pr) * 54 + sin(perp) * 22;
+
+            ctx.beginPath();
+            ctx.moveTo(b1x, b1y);
+            ctx.lineTo(b2x, b2y);
+            ctx.lineTo(b3x, b3y);
+            ctx.lineTo(b4x, b4y);
+            ctx.closePath();
+            fill(tool.headCol[0], tool.headCol[1], tool.headCol[2]);
+            ctx.fill();
+            strokeWeight(3);
+            stroke(0, 0, 0);
+            ctx.stroke();
+
+            // Bright cutting edge highlight
+            strokeWeight(3);
+            stroke(tool.trimCol[0], tool.trimCol[1], tool.trimCol[2]);
+            line(b3x, b3y, b4x, b4y);
+        }
+
+        // Player hand gripping handle
+        fill(0, 0, 0);
+        ellipse(sx + cos(pr) * 34, sy + sin(pr) * 34, 11, 11, 0);
+        fill(255, 200, 155);
+        ellipse(sx + cos(pr) * 34, sy + sin(pr) * 34, 9, 9, 0);
     }
 }
 
@@ -303,30 +385,72 @@ Player.prototype.draw = function() {
         this.attacking = true;
         //this.stamina-=0.1;
     //}
+    var nextR = atan2((this.y - cam.y) - mouseY, (this.x - cam.x) - mouseX) + Math.PI;
+    var rDiff = Math.abs(this.r - nextR);
+    if(rDiff > Math.PI) rDiff = Math.abs(Math.PI * 2 - rDiff);
+    this.weponSpd = rDiff;
+    this.r = nextR;
+
+    // Dodge in held WASD direction (or forward where facing if no movement key held) + i-frames
     if(keys[16] && this.dashCool <= 0 && this.stamina >= 25) {
         this.stamina-=25;
-        player.aX = cos(player.r) * 20;
-        player.aY = sin(player.r) * 20;
+        var dashX = (keys[68] || keys[39] ? 1 : 0) - (keys[65] || keys[37] ? 1 : 0);
+        var dashY = (keys[83] || keys[40] ? 1 : 0) - (keys[87] || keys[38] ? 1 : 0);
+        var dashAngle = (dashX !== 0 || dashY !== 0) ? atan2(dashY, dashX) : this.r;
+        this.aX = cos(dashAngle) * 20;
+        this.aY = sin(dashAngle) * 20;
         this.dashCool = 250;
+        this.invulnFrames = 45;
     }
     this.dashCool-=1;
+    if(this.invulnFrames > 0) {
+        this.invulnFrames -= 1;
+        if(this.invulnFrames % 4 === 0) {
+            this.dodgeTrail.push({ x: this.x, y: this.y, life: 16 });
+        }
+    }
+    if(this.gatherCool > 0) {
+        this.gatherCool -= 1;
+    }
     this.x+=this.aX;
     this.y+=this.aY;
     this.aX*=0.95;
     this.aY*=0.95;
-    this.weponSpd = Math.abs(this.r - (atan2((this.y - cam.y) - mouseY, (this.x - cam.x) - mouseX) + Math.PI));
-    this.r = atan2((this.y - cam.y) - mouseY, (this.x - cam.x) - mouseX) + Math.PI;
-    fill(0, 0, 0);
+
+    // Dodge afterimage rings
+    for(var dtIdx = this.dodgeTrail.length - 1; dtIdx >= 0; dtIdx -= 1) {
+        var tr = this.dodgeTrail[dtIdx];
+        var ta = (tr.life / 16) * 0.4;
+        fill(180, 240, 255, ta);
+        ellipse(tr.x - cam.x, tr.y - cam.y, 19, 19, 0);
+        tr.life -= 1;
+        if(tr.life <= 0) this.dodgeTrail.splice(dtIdx, 1);
+    }
+
+    var bodyAlpha = this.invulnFrames > 0 ? 0.65 : 1;
+    fill(0, 0, 0, bodyAlpha);
     ellipse(this.x - cam.x, this.y - cam.y, 23, 23, 0);
-    fill(255, 200, 155);
+    fill(255, 200, 155, bodyAlpha);
     ellipse(this.x - cam.x, this.y - cam.y, 20, 20, 0);
     drawPlayerArmor(this.x, this.y, this.armor);
+    if(this.invulnFrames > 0) {
+        strokeWeight(3);
+        stroke(170, 245, 255, 0.85);
+        eEllipse(this.x - cam.x, this.y - cam.y, 26, 26, 0);
+    }
     fill(0, 0, 0);
     rect(this.x - cam.x - this.size - 2, this.y - cam.y + this.size + 10, this.size * 2 + 4, 9)
     fill(255, 0, 0);
     rect(this.x - cam.x - this.size, this.y - cam.y + this.size + 12, this.size * 2, 5);
     fill(0, 255, 0);
     rect(this.x - cam.x - this.size, this.y - cam.y + this.size + 12, constrain((this.hp/this.maxHp), 0, 1) * (this.size * 2), 5)
+    drawPlayerWeapon(player.x, player.y, player.r, this.inventory[this.selectedInventory], this.attacking);
+
+    // Draw swaying tree canopies, behind-player rocks, and chip particles OVER players but UNDER HUD!
+    if(scene === "adventure" && typeof drawWorldNodesCanopyAndParticles === "function") {
+        drawWorldNodesCanopyAndParticles();
+    }
+
     button(20, canvas.height - 215, 55, 55, [100, 100, 100], function() {
         if(manaPotionT1 > 0) {
             player.mana+=player.maxMana/10;
@@ -384,9 +508,81 @@ Player.prototype.draw = function() {
     text(Math.round(Math.min(this.mana, this.maxMana)) + "/" + Math.round(this.maxMana), 115, canvas.height - 10, 20);
     text(Math.round(Math.min(this.stamina, this.maxStamina)) + "/" + Math.round(this.maxStamina), 115, canvas.height - 45, 20);
     text(Math.round(Math.min(this.exp, expNeeded)) + "/" + Math.round(expNeeded), 115, canvas.height - 45, 20);
-    drawPlayerWeapon(player.x, player.y, player.r, this.inventory[this.selectedInventory], this.attacking);
+
+    // Chopping / Mining mechanic (mirrors mouse-swing attacking mechanic!)
+    var activeItem = this.inventory[this.selectedInventory];
+    var activeTool = typeof TOOL_STATS !== "undefined" ? TOOL_STATS[activeItem] : null;
+    if(activeTool && typeof worldNodes !== "undefined" && scene === "adventure" && !inventoryOpen && this.gatherCool <= 0 && this.stamina >= 1) {
+        var toolPoints = [38, 56, 74, 88];
+        var swingReach = Math.min(this.weponSpd * 10, 18);
+        var hitNode = null;
+        var wrongKindNode = null;
+
+        for(var nIdx = 0; nIdx < worldNodes.length; nIdx += 1) {
+            var nd = worldNodes[nIdx];
+            if(!nd || nd.depleted) continue;
+            if(Math.abs(nd.x - this.x) > 150 || Math.abs(nd.y - this.y) > 150) continue;
+            var hitR = (nd.category === "tree" ? nd.size * 1.05 : nd.size * 1.15) + 12 + swingReach;
+            var touched = false;
+            for(var tp = 0; tp < toolPoints.length; tp += 1) {
+                var tx = this.x + cos(this.r) * toolPoints[tp];
+                var ty = this.y + sin(this.r) * toolPoints[tp];
+                if(dist(nd.x, nd.y, tx, ty) < hitR) {
+                    touched = true;
+                    break;
+                }
+            }
+            if(!touched) continue;
+
+            var validMatch =
+                (activeTool.kind === "axe" && nd.category === "tree") ||
+                (activeTool.kind === "pickaxe" && (nd.category === "rock" || nd.category === "ore"));
+
+            if(validMatch) {
+                hitNode = nd;
+                break;
+            } else {
+                wrongKindNode = nd;
+            }
+        }
+
+        if(hitNode) {
+            var swingMult = 1 + Math.min(this.weponSpd * 4, 2.2);
+            var gatherDmg = Math.max(1, Math.round(activeTool.power * swingMult));
+            hitNode.hp -= gatherDmg;
+            hitNode.hitFlash = 8;
+            hitNode.shake = 9;
+            hitNode._lastLocalHitAt = Date.now();
+            this.gatherCool = this.weponSpd > 0.05 ? 14 : 22;
+
+            var pal = typeof NODE_PALETTES !== "undefined" && NODE_PALETTES[hitNode.kind];
+            if(typeof spawnChipBurst === "function" && pal) {
+                spawnChipBurst(hitNode.x, hitNode.y - (hitNode.category === "tree" ? 28 : 8), pal.chip, 5, 6);
+                if(pal.leafChip) {
+                    spawnChipBurst(hitNode.x, hitNode.y - hitNode.size * 2.4, pal.leafChip, 3, 7);
+                }
+            }
+
+            if(window.mp && window.mp.isOnline()) {
+                window.mp.reportNodeHit(hitNode, gatherDmg);
+            } else if(hitNode.hp <= 0) {
+                hitNode.depleted = true;
+                hitNode.respawnAt = Date.now() + (hitNode.category === "ore" ? 40000 : 28000);
+                if(typeof spawnChipBurst === "function" && pal) {
+                    spawnChipBurst(hitNode.x, hitNode.y - 16, pal.chip, 12, 7);
+                }
+                if(typeof addResourceToBag === "function") {
+                    addResourceToBag(hitNode.dropItem, hitNode.dropQty);
+                }
+            }
+        } else if(wrongKindNode && (dragged || this.weponSpd > 0.08) && (Date.now() - wrongToolNoticeAt) > 1800) {
+            wrongToolNoticeAt = Date.now();
+            var hint = wrongKindNode.category === "tree" ? "Use Axe [4] for Trees" : "Use Pickaxe [3] for Ores & Rocks";
+            popUps.push(new popUp(hint, canvas.width / 2, canvas.height / 3, 24, 120));
+        }
+    }
     if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 1") {
-        if(clicked) {
+        if(clicked && !inventoryOpen) {
             if(this.mana >= 250) {
                 if(allySlimes < 6) {
                     this.mana-=250;
@@ -399,7 +595,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 2") {
-        if(clicked) {
+        if(clicked && !inventoryOpen) {
             if(this.mana >= 500) {
                 if(allySlimes < 12) {
                     this.mana-=500;
@@ -414,7 +610,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 3") {
-        if(clicked) {
+        if(clicked && !inventoryOpen) {
             if(this.mana >= 1000) {
                 if(allySlimes < 10) {
                     this.mana-=1000;
@@ -431,7 +627,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 4") {
-        if(clicked) {
+        if(clicked && !inventoryOpen) {
             if(this.mana >= 4000) {
                 if(allySlimes < 15) {
                     this.mana-=4000;
@@ -447,7 +643,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 5") {
-        if(clicked) {
+        if(clicked && !inventoryOpen) {
             if(this.mana >= 8000) {
                 if(allySlimes < 12) {
                     this.mana-=8000;
@@ -462,7 +658,7 @@ Player.prototype.draw = function() {
             }
         }
     } else if(this.inventory[this.selectedInventory] === "Ring of Slimes Lv. 6") {
-        if(clicked) {
+        if(clicked && !inventoryOpen) {
             if(this.mana >= 16000) {
                 if(allySlimes < 5) {
                     this.mana-=16000;
@@ -477,18 +673,24 @@ Player.prototype.draw = function() {
     }
     fill(0, 0, 0, 0.5);
     for(var i = 0; i < 4; i+=1) {
+        var slotX = canvas.width - 210;
+        var slotY = canvas.height - 60 - i * 60;
+        var slotHover = mouseX >= slotX && mouseX <= slotX + 200 && mouseY >= slotY && mouseY <= slotY + 50;
+        if(slotHover && clicked && !inventoryOpen) {
+            this.selectedInventory = i;
+        }
         if(this.selectedInventory !== i) {
-            fill(0, 0, 0, 0.2);
+            fill(0, 0, 0, slotHover ? 0.32 : 0.2);
         } else {
-            fill(0, 0, 0, 0.4);
+            fill(0, 0, 0, 0.45);
         }
         if(keys[49 + i]) {
             this.selectedInventory = i;
         }
-        rect(canvas.width - 210, canvas.height - 60 - i * 60, 200, 50);
+        rect(slotX, slotY, 200, 50);
         textAlign("left")
         fill(255, 255, 255);
-        text(this.inventory[i], canvas.width - 200, canvas.height - 25 - i * 60, 20)
+        text((i + 1) + ". " + this.inventory[i], canvas.width - 200, canvas.height - 25 - i * 60, 18)
     }
     if(this.exp > expNeeded) {
         this.exp-=expNeeded;

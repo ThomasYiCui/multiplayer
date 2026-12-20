@@ -674,6 +674,9 @@ function draw() {
             }
             collideRect(300, -425, 200, 175, player);
             building(300, -425)
+            if(typeof drawWorldNodesBase === "function") {
+                drawWorldNodesBase();
+            }
             textAlign("center")
             var isOnlineAdv = window.mp && window.mp.isOnline();
             for(var i = npcs.length - 1; i >= 0; i-=1) {
@@ -747,6 +750,10 @@ function draw() {
                     projectiles.splice(i, 1)
                 }
             }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
             textAlign("center");
             for(var i = popUps.length - 1; i >= 0; i-=1) {
                 popUps[i].draw();
@@ -755,10 +762,6 @@ function draw() {
                     popUps.splice(i, 1);
                 }
             }
-            if(window.mp) {
-                window.mp.drawRemotePlayers(scene);
-            }
-            player.draw();
             cam = {
                 x: lerp(cam.x, player.x - canvas.width/2, 0.04),
                 y: lerp(cam.y, player.y - canvas.height/2, 0.04),
@@ -1237,6 +1240,10 @@ function draw() {
                     projectiles.splice(i, 1)
                 }
             }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
             textAlign("center");
             for(var i = popUps.length - 1; i >= 0; i-=1) {
                 popUps[i].draw();
@@ -1245,10 +1252,6 @@ function draw() {
                     popUps.splice(i, 1);
                 }
             }
-            if(window.mp) {
-                window.mp.drawRemotePlayers(scene);
-            }
-            player.draw();
             cam = {
                 x: lerp(cam.x, player.x - canvas.width/2, 0.04),
                 y: lerp(cam.y, player.y - canvas.height/2, 0.04),
@@ -1352,6 +1355,10 @@ function draw() {
                     projectiles.splice(i, 1)
                 }
             }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
             textAlign("center");
             for(var i = popUps.length - 1; i >= 0; i-=1) {
                 popUps[i].draw();
@@ -1360,10 +1367,6 @@ function draw() {
                     popUps.splice(i, 1);
                 }
             }
-            if(window.mp) {
-                window.mp.drawRemotePlayers(scene);
-            }
-            player.draw();
             cam = {
                 x: lerp(cam.x, player.x - canvas.width/2, 0.04),
                 y: lerp(cam.y, player.y - canvas.height/2, 0.04),
@@ -1467,6 +1470,10 @@ function draw() {
                     projectiles.splice(i, 1)
                 }
             }
+            if(window.mp) {
+                window.mp.drawRemotePlayers(scene);
+            }
+            player.draw();
             textAlign("center");
             for(var i = popUps.length - 1; i >= 0; i-=1) {
                 popUps[i].draw();
@@ -1475,10 +1482,6 @@ function draw() {
                     popUps.splice(i, 1);
                 }
             }
-            if(window.mp) {
-                window.mp.drawRemotePlayers(scene);
-            }
-            player.draw();
             cam = {
                 x: lerp(cam.x, player.x - canvas.width/2, 0.04),
                 y: lerp(cam.y, player.y - canvas.height/2, 0.04),
@@ -1569,9 +1572,15 @@ function draw() {
         }, ["Exit", 17])
     } else {
         button(canvas.width - 110, 10, 100, 50, [100, 100, 100], function() {
+            inventoryOpen = false;
             lastS = scene;
             scene = "spellbook";
         }, ["Spell Book", 17])
+        if(scene === "adventure" || scene === "Desert Dungeon" || scene === "Snow Dungeon" || scene === "Elf Dungeon" || scene === "Molten Dungeon") {
+            button(canvas.width - 110, 70, 100, 40, [100, 100, 100], function() {
+                inventoryOpen = !inventoryOpen;
+            }, ["Inventory [I]", 15])
+        }
     }
     if(player.upgradeOn < player.upgrades) {
       fill(0, 0, 0, 0.5);
@@ -1660,6 +1669,9 @@ function draw() {
           }, ["A lot of Max Hp", 20]);
       }
   }
+    if(typeof drawInventoryOverlay === "function") {
+        drawInventoryOverlay();
+    }
     if(window.mp) {
         window.mp.tick(player, scene);
         window.mp.drawHUD();
@@ -1723,6 +1735,7 @@ function draw() {
         localStorage.setItem("owned", owns);
         localStorage.setItem("version", version);
         localStorage.setItem("spellInventory", player.spellInventory)
+        localStorage.setItem("playerBag", JSON.stringify(player.bag || {}));
     }
     slimes = 0;
     Goblins = 0;
@@ -1743,6 +1756,9 @@ function draw() {
     frameCount+=1;
     eD = 0;
 };
+if(typeof generateLocalWorldNodes === "function") {
+    generateLocalWorldNodes();
+}
 if(window.mp) {
     window.mp.connect();
 }
