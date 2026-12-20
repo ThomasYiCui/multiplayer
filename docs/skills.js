@@ -174,18 +174,20 @@ function savePlayerSkillState(p) {
 function recomputePlayerSkillStats(p) {
     if (!p) return;
     var b = getPlayerSkillBonuses(p);
+    var rb = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(p) : null;
+    var bf = typeof getPlayerBuffBonuses === "function" ? getPlayerBuffBonuses(p) : null;
 
     var prevMaxHp = p.maxHp || 100;
     var prevMaxMana = p.maxMana || 100;
     var prevMaxStam = p.maxStamina || 100;
 
-    p.maxHp = Math.round((p.baseMaxHp || 100) + b.bonusHp);
+    p.maxHp = Math.round((p.baseMaxHp || 100) + b.bonusHp + (rb ? rb.bonusHp : 0));
     p.maxMana = Math.round((p.baseMaxMana || 100) + b.bonusMana);
     p.maxStamina = Math.round((p.baseMaxStamina || 100) + b.bonusStamina);
-    p.spd = Math.min(8, (p.baseSpd || 1) + b.bonusSpd);
-    p.hpRegen = (p.baseHpRegen || 0.02) * b.hpRegenMult;
-    p.manaRegen = (p.baseManaRegen || 0.01) * b.manaRegenMult;
-    p.staminaRegen = (p.baseStaminaRegen || 0.04) * b.staminaRegenMult;
+    p.spd = Math.min(8, (p.baseSpd || 1) + b.bonusSpd + (rb ? rb.bonusSpd : 0) + (bf ? bf.bonusSpd : 0));
+    p.hpRegen = (p.baseHpRegen || 0.02) * b.hpRegenMult * (rb ? rb.hpRegenMult : 1) * (bf ? bf.hpRegenMult : 1);
+    p.manaRegen = (p.baseManaRegen || 0.01) * b.manaRegenMult * (bf ? bf.manaRegenMult : 1);
+    p.staminaRegen = (p.baseStaminaRegen || 0.04) * b.staminaRegenMult * (rb ? rb.staminaRegenMult : 1) * (bf ? bf.staminaRegenMult : 1);
 
     if (p.maxHp > prevMaxHp) p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - prevMaxHp));
     else p.hp = Math.min(p.maxHp, p.hp);

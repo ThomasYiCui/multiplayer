@@ -18,10 +18,62 @@ var invDrag = {
 // 1. SIMPLE 1.0-STYLE GEOMETRIC ITEM ICONS
 // ---------------------------------------------------------
 
-function drawItemIcon(ix, iy, size, itemId) {
+function drawItemIcon(ix, iy, size, itemId, runeId) {
     if (!itemId) return;
     var cx = ix + size / 2;
     var cy = iy + size / 2;
+
+    // Enchant Runes (outlined diamond rune tablet)
+    if (typeof RUNE_DEFS !== "undefined" && RUNE_DEFS[itemId]) {
+        var rc = RUNE_DEFS[itemId].color;
+        if (typeof drawRotatedBox === "function") {
+            drawRotatedBox(cx, cy, size * 0.56, size * 0.56, Math.PI / 4, [52, 48, 66], 1, 2.5, 0);
+            drawRotatedBox(cx, cy, size * 0.30, size * 0.30, Math.PI / 4, rc, 1, 2, 0);
+        } else {
+            fill(0, 0, 0);
+            rect(ix + 6, iy + 6, size - 12, size - 12);
+            fill(rc[0], rc[1], rc[2]);
+            rect(ix + 10, iy + 10, size - 20, size - 20);
+        }
+        return;
+    }
+
+    // Usable Consumables (Bandages & Potions)
+    if (typeof CONSUMABLE_ITEMS !== "undefined" && CONSUMABLE_ITEMS[itemId]) {
+        var cDef = CONSUMABLE_ITEMS[itemId];
+        if (cDef.kind === "bandage") {
+            fill(0, 0, 0);
+            rect(ix + size * 0.16, iy + size * 0.28, size * 0.68, size * 0.44);
+            fill(cDef.color[0], cDef.color[1], cDef.color[2]);
+            rect(ix + size * 0.21, iy + size * 0.33, size * 0.58, size * 0.34);
+            fill(cDef.accent[0], cDef.accent[1], cDef.accent[2]);
+            rect(cx - size * 0.13, cy - size * 0.04, size * 0.26, size * 0.08);
+            rect(cx - size * 0.04, cy - size * 0.13, size * 0.08, size * 0.26);
+        } else {
+            // Crisp geometric potion flask
+            fill(0, 0, 0);
+            rect(cx - size * 0.13, iy + size * 0.12, size * 0.26, size * 0.18);
+            ellipse(cx, cy + size * 0.12, size * 0.31, size * 0.29, 0);
+            fill(140, 92, 48);
+            rect(cx - size * 0.08, iy + size * 0.15, size * 0.16, size * 0.11);
+            fill(cDef.color[0], cDef.color[1], cDef.color[2]);
+            ellipse(cx, cy + size * 0.12, size * 0.25, size * 0.23, 0);
+            fill(cDef.accent[0], cDef.accent[1], cDef.accent[2]);
+            rect(cx - size * 0.12, cy + size * 0.02, size * 0.09, size * 0.09);
+        }
+        return;
+    }
+
+    // Helper for enchanted gear corner gem badge
+    function drawRuneBadge() {
+        if (runeId && typeof RUNE_DEFS !== "undefined" && RUNE_DEFS[runeId]) {
+            var bc = RUNE_DEFS[runeId].color;
+            fill(0, 0, 0);
+            ellipse(ix + size - 5, iy + 6, 5.5, 5.5, 0);
+            fill(bc[0], bc[1], bc[2]);
+            ellipse(ix + size - 5, iy + 6, 3.8, 3.8, 0);
+        }
+    }
 
     // Stackable Resources
     if (RESOURCE_ITEMS[itemId]) {
@@ -48,20 +100,19 @@ function drawItemIcon(ix, iy, size, itemId) {
         var sw = SWORD_STATS[itemId];
         var bc = sw.bladeCol;
         var hc = sw.handleCol;
-        // Blade diagonal from bottom-left to top-right
         strokeWeight(8);
         stroke(0, 0, 0);
         line(ix + size * 0.26, iy + size * 0.74, ix + size * 0.82, iy + size * 0.18);
         strokeWeight(5);
         stroke(bc[0], bc[1], bc[2]);
         line(ix + size * 0.3, iy + size * 0.7, ix + size * 0.8, iy + size * 0.2);
-        // Handle & guard
         strokeWeight(5);
         stroke(hc[0], hc[1], hc[2]);
         line(ix + size * 0.18, iy + size * 0.82, ix + size * 0.36, iy + size * 0.64);
         strokeWeight(4);
         stroke(0, 0, 0);
         line(ix + size * 0.24, iy + size * 0.54, ix + size * 0.46, iy + size * 0.76);
+        drawRuneBadge();
         return;
     }
 
@@ -83,12 +134,12 @@ function drawItemIcon(ix, iy, size, itemId) {
             stroke(tl.headCol[0], tl.headCol[1], tl.headCol[2]);
             line(ix + size * 0.44, iy + size * 0.18, ix + size * 0.82, iy + size * 0.56);
         } else {
-            // Simple axe head block
             fill(0, 0, 0);
             rect(ix + size * 0.52, iy + size * 0.14, size * 0.34, size * 0.32);
             fill(tl.headCol[0], tl.headCol[1], tl.headCol[2]);
             rect(ix + size * 0.55, iy + size * 0.17, size * 0.28, size * 0.26);
         }
+        drawRuneBadge();
         return;
     }
 
@@ -111,7 +162,6 @@ function drawItemIcon(ix, iy, size, itemId) {
             rect(cx - size * 0.32, cy - size * 0.28, size * 0.64, size * 0.17);
             rect(cx - size * 0.2, cy - size * 0.28, size * 0.4, size * 0.58);
         } else {
-            // Leggings
             fill(0, 0, 0);
             rect(cx - size * 0.26, cy - size * 0.32, size * 0.52, size * 0.24);
             rect(cx - size * 0.26, cy - size * 0.12, size * 0.22, size * 0.48);
@@ -121,6 +171,7 @@ function drawItemIcon(ix, iy, size, itemId) {
             rect(cx - size * 0.22, cy - size * 0.12, size * 0.15, size * 0.42);
             rect(cx + size * 0.07, cy - size * 0.12, size * 0.15, size * 0.42);
         }
+        drawRuneBadge();
         return;
     }
 
@@ -357,11 +408,12 @@ function getCleanInventoryLayout() {
         }
     }
 
-    // 4 Hotbar Slots (Bottom row, below 242 + 4*55 = 462)
-    var hbW = 4 * invSlotSize + 3 * invGap;
+    // 6 Hotbar Slots (Bottom row — Swords, Tools, Ring & Potions/Bandages!)
+    var hbCount = (player && player.hotbarSlots) ? player.hotbarSlots.length : 6;
+    var hbW = hbCount * invSlotSize + (hbCount - 1) * invGap;
     var hbStartX = px + Math.round((pw - hbW) / 2);
     var hbY = py + 474;
-    for (var h = 0; h < 4; h++) {
+    for (var h = 0; h < hbCount; h++) {
         slots.push({
             group: "hotbar",
             index: h,
@@ -509,7 +561,7 @@ function drawInventoryOverlay() {
     fill(220, 220, 225);
     textAlign("left");
     text("Storage", px + 142, lay.gridStartY - 6, 14);
-    text("Hotbar [1 - 4]", px + 168, lay.hbY - 6, 14);
+    text("Hotbar [1 - 6]", px + 118, lay.hbY - 6, 14);
 
     // Render every slot
     for (var i = 0; i < slots.length; i++) {
@@ -532,7 +584,7 @@ function drawInventoryOverlay() {
         rect(sl.x, sl.y, sl.w, sl.h);
 
         if (item) {
-            drawItemIcon(sl.x + 4, sl.y + 4, sl.w - 8, item.id);
+            drawItemIcon(sl.x + 4, sl.y + 4, sl.w - 8, item.id, item.rune);
             if (item.qty > 1) {
                 fill(0, 0, 0, 0.7);
                 rect(sl.x + sl.w - 22, sl.y + sl.h - 16, 20, 14);
@@ -561,7 +613,7 @@ function drawInventoryOverlay() {
     fill(240, 240, 245);
     textAlign("left");
     if (tipItem) {
-        text(tipItem.id + (tipItem.qty > 1 ? " (x" + tipItem.qty + ")" : "") + " — " + getItemDescription(tipItem.id), px + 14, py + ph - 14, 13);
+        text(tipItem.id + (tipItem.qty > 1 ? " (x" + tipItem.qty + ")" : "") + " — " + getItemDescription(tipItem.id, tipItem.rune), px + 14, py + ph - 14, 12);
     } else if (hoveredSlot && hoveredSlot.group === "armor") {
         text("Armor Slot (" + hoveredSlot.index + ") — Drag a " + hoveredSlot.index + " here to equip.", px + 14, py + ph - 14, 13);
     } else {
@@ -570,7 +622,7 @@ function drawInventoryOverlay() {
 
     // Draw floating dragged item attached to cursor
     if (invDrag.item) {
-        drawItemIcon(mouseX - 22, mouseY - 22, 44, invDrag.item.id);
+        drawItemIcon(mouseX - 22, mouseY - 22, 44, invDrag.item.id, invDrag.item.rune);
         if (invDrag.item.qty > 1) {
             fill(0, 0, 0, 0.8);
             rect(mouseX + 2, mouseY + 6, 22, 15);
@@ -633,23 +685,32 @@ function drawBlacksmithScene() {
     textAlign("left");
     text("Blacksmith", 22, 39, 26);
 
-    // 3 simple flat tabs right in the header row
-    button(185, 13, 120, 34, blacksmithTab === "premade" ? [140, 82, 26] : [68, 56, 48], function() {
+    // 4 simple flat tabs right in the header row
+    button(176, 13, 108, 34, blacksmithTab === "premade" ? [140, 82, 26] : [68, 56, 48], function() {
         blacksmithTab = "premade";
         blacksmithSelected = null;
     }, ["Premade", 15]);
-    button(317, 13, 136, 34, blacksmithTab === "weapons" ? [140, 82, 26] : [68, 56, 48], function() {
+    button(294, 13, 132, 34, blacksmithTab === "rotating" ? [140, 82, 26] : [68, 56, 48], function() {
+        blacksmithTab = "rotating";
+        blacksmithSelected = null;
+    }, ["Rotating (5m)", 14]);
+    button(436, 13, 120, 34, blacksmithTab === "weapons" ? [140, 82, 26] : [68, 56, 48], function() {
         blacksmithTab = "weapons";
         blacksmithSelected = null;
-    }, ["Forge Gear", 15]);
-    button(465, 13, 136, 34, blacksmithTab === "armor" ? [140, 82, 26] : [68, 56, 48], function() {
+    }, ["Forge Gear", 14]);
+    button(566, 13, 124, 34, blacksmithTab === "armor" ? [140, 82, 26] : [68, 56, 48], function() {
         blacksmithTab = "armor";
         blacksmithSelected = null;
-    }, ["Forge Armor", 15]);
+    }, ["Forge Armor", 14]);
 
     fill(245, 220, 105);
     textAlign("left");
-    text("Gems: " + round(gems), 624, 37, 17);
+    text("Gems: " + round(gems), 710, 37, 17);
+    if (blacksmithTab === "rotating" && typeof getShopRotationCountdownText === "function") {
+        fill(215, 195, 175);
+        textAlign("right");
+        text(getShopRotationCountdownText(), canvas.width - 24, 37, 15);
+    }
 
     // Slim active-forging strip (ONLY rendered when Bliskana is actively working on an item)
     var contentTop = 82;
@@ -695,6 +756,14 @@ function drawBlacksmithScene() {
         for (var i = 0; i < PREMADE_SWORDS.length; i++) {
             entries.push({ kind: "premade", id: PREMADE_SWORDS[i].id, data: PREMADE_SWORDS[i] });
         }
+    } else if (blacksmithTab === "rotating" && typeof getBlacksmithRotatingStock === "function") {
+        var rotList = getBlacksmithRotatingStock();
+        for (var i = 0; i < rotList.length; i++) {
+            entries.push({ kind: "rotating", id: rotList[i].id, preRune: rotList[i].preRune, data: rotList[i] });
+        }
+        if (blacksmithSelected && blacksmithSelected.kind === "rotating" && !rotList.some(function(r) { return r.key === blacksmithSelected.data.key; })) {
+            blacksmithSelected = null;
+        }
     } else {
         var rList = blacksmithTab === "weapons" ? BLACKSMITH_RECIPES.weapons : BLACKSMITH_RECIPES.armor;
         for (var i = 0; i < rList.length; i++) {
@@ -730,10 +799,10 @@ function drawBlacksmithScene() {
         fill(isSel ? 76 : (isHover ? 66 : 54), isSel ? 64 : (isHover ? 58 : 48), isSel ? 54 : (isHover ? 52 : 44));
         rect(tx, ty, tileW, tileH);
 
-        drawItemIcon(tx + 10, ty + 10, 38, ent.id);
+        drawItemIcon(tx + 10, ty + 6, 38, ent.id, ent.preRune);
         fill(255, 255, 255);
         textAlign("left");
-        text(ent.id, tx + 58, ty + 35, 15);
+        text(ent.id, tx + 58, ty + 31, 15);
     }
 
     // On-select Right Detail Sidebar (ONLY appears when an item is selected!)
@@ -754,7 +823,7 @@ function drawBlacksmithScene() {
         }, ["X", 14]);
 
         // Icon + Name
-        drawItemIcon(sx + Math.round((sidebarW - 64) / 2), sy + 20, 64, itemId);
+        drawItemIcon(sx + Math.round((sidebarW - 64) / 2), sy + 20, 64, itemId, blacksmithSelected.preRune);
         fill(255, 255, 255);
         textAlign("center");
         text(itemId, sx + sidebarW / 2, sy + 106, 20);
@@ -792,6 +861,24 @@ function drawBlacksmithScene() {
             button(sx + 22, sy + sh - 58, sidebarW - 44, 42, isOwned ? [62, 115, 62] : [132, 74, 22], function() {
                 buyOrEquipPremadeSword(pr.id, pr.cost, pr.ownIdx);
             }, [isOwned ? "Equip" : "Buy", 17]);
+        } else if (blacksmithSelected.kind === "rotating") {
+            var rotEnt = blacksmithSelected.data;
+            var soldOut = typeof _boughtRotatingBlacksmith !== "undefined" && _boughtRotatingBlacksmith[rotEnt.key];
+            if (rotEnt.preRune && RUNE_DEFS[rotEnt.preRune]) {
+                var rdc = RUNE_DEFS[rotEnt.preRune].color;
+                fill(rdc[0], rdc[1], rdc[2]);
+                text("Imbued: " + RUNE_DEFS[rotEnt.preRune].short, sx + 22, cy, 15);
+                cy += 22;
+                fill(195, 190, 195);
+                text(RUNE_DEFS[rotEnt.preRune].statLine, sx + 22, cy, 12);
+                cy += 26;
+            }
+            fill(soldOut ? 140 : (gems >= rotEnt.price ? 245 : 230), soldOut ? 190 : (gems >= rotEnt.price ? 215 : 115), soldOut ? 140 : 100);
+            text(soldOut ? "Purchased" : ("Cost: " + rotEnt.price + " Gems"), sx + 22, cy, 16);
+
+            button(sx + 22, sy + sh - 58, sidebarW - 44, 42, soldOut ? [72, 72, 72] : (gems >= rotEnt.price ? [132, 74, 22] : [86, 52, 48]), function() {
+                if (typeof buyRotatingBlacksmithItem === "function") buyRotatingBlacksmithItem(rotEnt);
+            }, [soldOut ? "Sold" : "Buy Now", 17]);
         } else {
             var rec = blacksmithSelected.data;
             var canAfford = !player.blacksmithJob && gems >= rec.gems;

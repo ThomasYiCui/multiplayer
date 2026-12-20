@@ -94,16 +94,25 @@ function keysPressed(e) {
     if(e.keyCode === 73 && !keys[73] && typeof inventoryOpen !== "undefined") {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = !inventoryOpen;
-        if(inventoryOpen) skillTreeOpen = false;
+        if(inventoryOpen) { skillTreeOpen = false; if(typeof mapOpen !== "undefined") mapOpen = false; }
     }
     if(e.keyCode === 75 && !keys[75]) {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = false;
+        if(typeof mapOpen !== "undefined") mapOpen = false;
         skillTreeOpen = !skillTreeOpen;
+    }
+    if(e.keyCode === 9 && !keys[9] && typeof mapOpen !== "undefined") {
+        if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
+        inventoryOpen = false;
+        skillTreeOpen = false;
+        mapOpen = !mapOpen;
     }
     if(e.keyCode === 27) {
         if(typeof spellEquipPopupOpen !== "undefined" && spellEquipPopupOpen) {
             spellEquipPopupOpen = false;
+        } else if(typeof mapOpen !== "undefined" && mapOpen) {
+            mapOpen = false;
         } else if(skillTreeOpen) {
             skillTreeOpen = false;
         } else if(typeof inventoryOpen !== "undefined" && inventoryOpen) {

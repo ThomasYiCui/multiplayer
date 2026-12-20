@@ -68,14 +68,34 @@ projectile.prototype.draw = function() {
         eEllipse(this.x - cam.x, this.y - cam.y, this.size + 3, this.size + 3, 0);
         fill(250, 250, 100, this.life/400);
         ellipse(this.x - cam.x, this.y - cam.y, this.size - this.life/250, this.size - this.life/250, 0);
-    } else if(this.type == "elf arrow") {
+    } else if(this.type == "elf arrow" || this.type == "goblin arrow" || this.type == "arrow") {
         stroke(0, 0, 0);
-        strokeWeight(5);
-        line(this.x - cam.x - cos(this.r) * this.size/2, this.y - cam.y - sin(this.r) * this.size/2, this.x - cam.x + cos(this.r) * this.size/2, this.y - cam.y + sin(this.r) * this.size/2);
-    } else if(this.type == "arrow") {
-        stroke(0, 0, 0);
-        strokeWeight(5);
-        line(this.x - cam.x - cos(this.r) * this.size/2, this.y - cam.y - sin(this.r) * this.size/2, this.x - cam.x + cos(this.r) * this.size/2, this.y - cam.y + sin(this.r) * this.size/2);
+        strokeWeight(6);
+        line(this.x - cam.x - cos(this.r) * this.size * 0.9, this.y - cam.y - sin(this.r) * this.size * 0.9, this.x - cam.x + cos(this.r) * this.size * 0.9, this.y - cam.y + sin(this.r) * this.size * 0.9);
+        stroke(this.type === "elf arrow" ? 72 : 148, this.type === "elf arrow" ? 225 : 96, this.type === "elf arrow" ? 132 : 44);
+        strokeWeight(3);
+        line(this.x - cam.x - cos(this.r) * this.size * 0.8, this.y - cam.y - sin(this.r) * this.size * 0.8, this.x - cam.x + cos(this.r) * this.size * 0.8, this.y - cam.y + sin(this.r) * this.size * 0.8);
+    } else if(this.type == "shaman bolt") {
+        fill(0, 0, 0);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size + 3, this.size + 3, 0);
+        fill(168, 72, 232);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size, this.size, 0);
+        fill(110, 245, 165);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size * 0.45, this.size * 0.45, 0);
+    } else if(this.type == "frost bolt") {
+        fill(0, 0, 0);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size + 3, this.size + 3, 0);
+        fill(92, 204, 252);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size, this.size, 0);
+        fill(225, 248, 255);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size * 0.48, this.size * 0.48, 0);
+    } else if(this.type == "spirit orb") {
+        fill(0, 0, 0);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size + 3, this.size + 3, 0);
+        fill(52, 232, 142);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size, this.size, 0);
+        fill(220, 255, 232);
+        ellipse(this.x - cam.x, this.y - cam.y, this.size * 0.48, this.size * 0.48, 0);
     } else if(this.type == "Blue") {
         fill(0, 0, 250, 0.7);
         ellipse(this.x - cam.x, this.y - cam.y, 100 * Math.min(1, (2000 - this.life)/200), 100 * Math.min(1, (2000 - this.life)/200), 0);
@@ -146,12 +166,15 @@ projectile.prototype.collide = function(t) {
             this.team = "enemy"
         } else {
             var spellMult = (!this.remote && this.team === "ally" && isNpc && typeof getPlayerSkillBonuses === "function")
-                ? getPlayerSkillBonuses(player).spellDmgMult
+                ? getPlayerSkillBonuses(player).spellDmgMult * (typeof getPlayerBuffBonuses === "function" ? getPlayerBuffBonuses(player).dmgMult : 1)
                 : 1;
             var hitDmg = this.dmg * spellMult;
-            if(t.player && typeof getPlayerSkillBonuses === "function") {
-                var tb = getPlayerSkillBonuses(t);
-                hitDmg = Math.max(1, constrain(hitDmg - (t.armorPoint || 0), 1, 9007199250000) * (1 - tb.dmgReduction));
+            if(t.player) {
+                var skDr = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(t).dmgReduction : 0;
+                var ruDr = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(t).dmgReduction : 0;
+                var bfDr = typeof getPlayerBuffBonuses === "function" ? getPlayerBuffBonuses(t).dmgReduction : 0;
+                var totalDr = Math.min(0.75, skDr + ruDr + bfDr);
+                hitDmg = Math.max(1, constrain(hitDmg - (t.armorPoint || 0), 1, 9007199250000) * (1 - totalDr));
             }
             t.hp -= hitDmg;
             var r = atan2(this.y - t.y, this.x - t.x);

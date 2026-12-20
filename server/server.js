@@ -1,5 +1,6 @@
 const { GameServer } = require('./GameServer');
 const { buildDungeonLayout, createBossAttackPattern } = require('../docs/dungeons');
+const { WORLD_GROUP_SPAWNS, POI_WALLS } = require('../docs/pois');
 
 const server = new GameServer({
     port: process.env.PORT || 3000
@@ -25,45 +26,55 @@ const BASE_WALLS = [
     { x: 300, y: -80, w: 200, h: 130 }
 ];
 
+const OVERWORLD_WALLS = BASE_WALLS.concat(POI_WALLS || []);
+
 const NPC_DEFS = {
     // Tier 1: Plains
-    'Guard':                  { hp: 140,   dmgWay: 'hit',   dmg: 18,  size: 16, reload: 24,  spd: 1.5, range: 500,  atkRange: 52,  exp: 0,    weight: 0.95, knockBack: 2,  gems: 0,    blockChance: 0 },
-    'Slime Lv. 1':            { hp: 45,    dmgWay: 'hit',   dmg: 8,   size: 16, reload: 55,  spd: 4.6, range: 500,  atkRange: 48,  exp: 25,   weight: 0.95, jumpCool: 100, jumpReset: 160, knockBack: 3,  gems: 18,   blockChance: 0 },
-    'Slime Lv. 2':            { hp: 160,   dmgWay: 'hit',   dmg: 24,  size: 24, reload: 35,  spd: 7.5, range: 900,  atkRange: 76,  exp: 45,   weight: 0.94, jumpCool: 85,  jumpReset: 150, knockBack: 5,  gems: 35,   blockChance: 1 },
-    'Slime Lv. 3':            { hp: 500,   dmgWay: 'hit',   dmg: 60,  size: 24, reload: 30,  spd: 8.2, range: 950,  atkRange: 80,  exp: 90,   weight: 0.94, jumpCool: 80,  jumpReset: 145, knockBack: 6,  gems: 75,   blockChance: 2 },
-    'Slime Lv. 4':            { hp: 1400,  dmgWay: 'hit',   dmg: 135, size: 28, reload: 28,  spd: 8.6, range: 1000, atkRange: 96,  exp: 220,  weight: 0.94, jumpCool: 75,  jumpReset: 110, knockBack: 6,  gems: 180,  blockChance: 2 },
-    'Slime Lv. 5':            { hp: 3800,  dmgWay: 'hit',   dmg: 300, size: 52, reload: 28,  spd: 10.2,range: 1050, atkRange: 145, exp: 520,  weight: 0.94, jumpCool: 90,  jumpReset: 155, knockBack: 8,  gems: 450,  blockChance: 3 },
-    'KingSlime Lv. 1':        { hp: 380,   dmgWay: 'hit',   dmg: 24,  size: 36, reload: 45,  spd: 10.5,range: 1100, atkRange: 96,  exp: 160,  weight: 0.93, jumpCool: 90,  jumpReset: 210, knockBack: 9,  gems: 180,  blockChance: 3 },
+    'Guard':                  { hp: 140,   dmgWay: 'hit',   dmg: 18,  size: 16, reload: 28,  spd: 1.5, range: 500,  atkRange: 72,  exp: 0,    weight: 0.95, knockBack: 2,  gems: 0,    blockChance: 0,  aiStyle: 'strafe_melee', weapon: 'Long Sword' },
+    'Slime Lv. 1':            { hp: 45,    dmgWay: 'hit',   dmg: 8,   size: 16, reload: 55,  spd: 4.6, range: 500,  atkRange: 48,  exp: 25,   weight: 0.95, jumpCool: 100, jumpReset: 160, knockBack: 3,  gems: 18,   blockChance: 0,  aiStyle: 'slime' },
+    'Slime Lv. 2':            { hp: 160,   dmgWay: 'hit',   dmg: 24,  size: 24, reload: 35,  spd: 7.5, range: 900,  atkRange: 76,  exp: 45,   weight: 0.94, jumpCool: 85,  jumpReset: 150, knockBack: 5,  gems: 35,   blockChance: 1,  aiStyle: 'slime' },
+    'Slime Lv. 3':            { hp: 500,   dmgWay: 'hit',   dmg: 60,  size: 24, reload: 30,  spd: 8.2, range: 950,  atkRange: 80,  exp: 90,   weight: 0.94, jumpCool: 80,  jumpReset: 145, knockBack: 6,  gems: 75,   blockChance: 2,  aiStyle: 'slime' },
+    'Slime Lv. 4':            { hp: 1400,  dmgWay: 'hit',   dmg: 135, size: 28, reload: 28,  spd: 8.6, range: 1000, atkRange: 96,  exp: 220,  weight: 0.94, jumpCool: 75,  jumpReset: 110, knockBack: 6,  gems: 180,  blockChance: 2,  aiStyle: 'slime' },
+    'Slime Lv. 5':            { hp: 3800,  dmgWay: 'hit',   dmg: 300, size: 52, reload: 28,  spd: 10.2,range: 1050, atkRange: 145, exp: 520,  weight: 0.94, jumpCool: 90,  jumpReset: 155, knockBack: 8,  gems: 450,  blockChance: 3,  aiStyle: 'slime' },
+    'KingSlime Lv. 1':        { hp: 380,   dmgWay: 'hit',   dmg: 24,  size: 36, reload: 45,  spd: 10.5,range: 1100, atkRange: 96,  exp: 160,  weight: 0.93, jumpCool: 90,  jumpReset: 210, knockBack: 9,  gems: 180,  blockChance: 3,  aiStyle: 'slime' },
+    'Wolf':                   { hp: 75,    dmgWay: 'hit',   dmg: 14,  size: 17, reload: 42,  spd: 2.75,range: 780,  atkRange: 48,  exp: 34,   weight: 0.94, knockBack: 4,  gems: 26,   blockChance: 3,  aiStyle: 'pack_hunter' },
+    'Alpha Wolf':             { hp: 240,   dmgWay: 'hit',   dmg: 26,  size: 24, reload: 38,  spd: 2.95,range: 880,  atkRange: 62,  exp: 95,   weight: 0.93, knockBack: 7,  gems: 85,   blockChance: 6,  aiStyle: 'pack_hunter' },
 
-    // Tier 2: Desert & Desert Dungeon
-    'Goblin':                 { hp: 160,   dmgWay: 'hit',   dmg: 22,  size: 20, reload: 34,  spd: 2.1, range: 700,  atkRange: 54,  exp: 55,   weight: 0.96, knockBack: 5,  gems: 45,   blockChance: 8 },
-    'Orc':                    { hp: 320,   dmgWay: 'hit',   dmg: 36,  size: 25, reload: 42,  spd: 2.4, range: 650,  atkRange: 68,  exp: 95,   weight: 0.96, knockBack: 8,  gems: 85,   blockChance: 12 },
-    'Rock Person Lv. 1':      { hp: 480,   dmgWay: 'hit',   dmg: 44,  size: 30, reload: 65,  spd: 1.7, range: 850,  atkRange: 88,  exp: 140,  weight: 0.92, knockBack: 10, gems: 120,  blockChance: 15 },
-    'GoblinBoss':             { hp: 1200,  dmgWay: 'hit',   dmg: 55,  size: 38, reload: 55,  spd: 2.5, range: 800,  atkRange: 88,  exp: 420,  weight: 0.94, knockBack: 11, gems: 520,  blockChance: 18 },
-    'Rock Giant Lv. 1':       { hp: 1600,  dmgWay: 'hit',   dmg: 68,  size: 54, reload: 85,  spd: 1.9, range: 950,  atkRange: 125, exp: 580,  weight: 0.90, knockBack: 14, gems: 720,  blockChance: 22 },
-    'Dungeon Goblin':         { hp: 240,   dmgWay: 'hit',   dmg: 30,  size: 20, reload: 32,  spd: 1.9, range: 750,  atkRange: 56,  exp: 80,   weight: 0.96, knockBack: 6,  gems: 65,   blockChance: 10 },
-    'Dungeon Goblin Boss':    { hp: 2200,  dmgWay: 'hit',   dmg: 65,  size: 46, reload: 52,  spd: 2.2, range: 1100, atkRange: 105, exp: 750,  weight: 0.94, knockBack: 12, gems: 900,  blockChance: 20 },
+    // Tier 2: Desert, Camps & Desert Dungeon
+    'Goblin':                 { hp: 160,   dmgWay: 'hit',   dmg: 22,  size: 20, reload: 42,  spd: 2.1, range: 760,  atkRange: 84,  exp: 55,   weight: 0.96, knockBack: 5,  gems: 45,   blockChance: 8,  aiStyle: 'strafe_melee', weapon: 'Iron Sword' },
+    'Goblin Archer':          { hp: 140,   dmgWay: 'shoot', dmg: 'goblin arrow', size: 19, reload: 92, spd: 1.9, range: 1050, atkRange: 300, exp: 60, weight: 0.95, knockBack: 4, gems: 52, blockChance: 5, accuracy: 0.08, aiStyle: 'archer' },
+    'Goblin Shaman':          { hp: 170,   dmgWay: 'shoot', dmg: 'shaman bolt',  size: 20, reload: 98, spd: 1.65,range: 1050, atkRange: 320, exp: 78, weight: 0.95, knockBack: 4, gems: 68, blockChance: 6, accuracy: 0.06, aiStyle: 'healer_caster', healAmt: 75, healCool: 260 },
+    'Raider':                 { hp: 290,   dmgWay: 'hit',   dmg: 32,  size: 22, reload: 44,  spd: 2.35,range: 860,  atkRange: 96,  exp: 100,  weight: 0.95, knockBack: 7,  gems: 90,   blockChance: 12, aiStyle: 'strafe_melee', weapon: 'Steel Greatsword' },
+    'Orc':                    { hp: 320,   dmgWay: 'hit',   dmg: 36,  size: 25, reload: 50,  spd: 2.35,range: 700,  atkRange: 102, exp: 95,   weight: 0.96, knockBack: 8,  gems: 85,   blockChance: 12, aiStyle: 'strafe_melee', weapon: 'Penatrator' },
+    'Rock Person Lv. 1':      { hp: 480,   dmgWay: 'hit',   dmg: 44,  size: 30, reload: 65,  spd: 1.7, range: 850,  atkRange: 88,  exp: 140,  weight: 0.92, knockBack: 10, gems: 120,  blockChance: 15, aiStyle: 'bruiser' },
+    'GoblinBoss':             { hp: 1200,  dmgWay: 'hit',   dmg: 55,  size: 38, reload: 55,  spd: 2.5, range: 850,  atkRange: 112, exp: 420,  weight: 0.94, knockBack: 11, gems: 520,  blockChance: 18, aiStyle: 'strafe_melee', weapon: 'Dagmor' },
+    'Rock Giant Lv. 1':       { hp: 1600,  dmgWay: 'hit',   dmg: 68,  size: 54, reload: 85,  spd: 1.9, range: 950,  atkRange: 125, exp: 580,  weight: 0.90, knockBack: 14, gems: 720,  blockChance: 22, aiStyle: 'bruiser' },
+    'Dungeon Goblin':         { hp: 240,   dmgWay: 'hit',   dmg: 30,  size: 20, reload: 42,  spd: 1.95,range: 780,  atkRange: 84,  exp: 80,   weight: 0.96, knockBack: 6,  gems: 65,   blockChance: 10, aiStyle: 'strafe_melee', weapon: 'Iron Sword' },
+    'Dungeon Goblin Boss':    { hp: 2200,  dmgWay: 'hit',   dmg: 65,  size: 46, reload: 52,  spd: 2.2, range: 1100, atkRange: 105, exp: 750,  weight: 0.94, knockBack: 12, gems: 900,  blockChance: 20, aiStyle: 'boss' },
 
     // Tier 3: Snow & Snow Cavern
-    'ghost':                  { hp: 650,   dmgWay: 'hit',   dmg: 52,  size: 24, reload: 28,  spd: 2.9, range: 850,  atkRange: 56,  exp: 185,  weight: 0.96, knockBack: 5,  gems: 160,  blockChance: 8 },
-    'Snowman':                { hp: 580,   dmgWay: 'shoot', dmg: 'snowball',  size: 22, reload: 82,  spd: 1.4, range: 1200, atkRange: 130, exp: 195,  weight: 0.95, knockBack: 7,  gems: 175,  blockChance: 5,  accuracy: 0.09 },
-    'Yeti':                   { hp: 950,   dmgWay: 'hit',   dmg: 74,  size: 32, reload: 65,  spd: 1.8, range: 750,  atkRange: 78,  exp: 265,  weight: 0.94, knockBack: 9,  gems: 240,  blockChance: 12 },
-    'Dungeon Snowman':        { hp: 720,   dmgWay: 'shoot', dmg: 'snowball2', size: 24, reload: 74,  spd: 1.4, range: 1300, atkRange: 120, exp: 230,  weight: 0.95, knockBack: 8,  gems: 210,  blockChance: 8,  accuracy: 0.08 },
-    'Dungeon Yeti':           { hp: 1100,  dmgWay: 'hit',   dmg: 80,  size: 36, reload: 62,  spd: 1.9, range: 1200, atkRange: 84,  exp: 290,  weight: 0.94, knockBack: 10, gems: 265,  blockChance: 14 },
-    'Dungeon Yeti Boss':      { hp: 6500,  dmgWay: 'hit',   dmg: 115, size: 62, reload: 65,  spd: 2.2, range: 1400, atkRange: 135, exp: 2200, weight: 0.90, knockBack: 15, gems: 2600, blockChance: 20 },
+    'ghost':                  { hp: 650,   dmgWay: 'hit',   dmg: 52,  size: 24, reload: 32,  spd: 2.9, range: 850,  atkRange: 56,  exp: 185,  weight: 0.96, knockBack: 5,  gems: 160,  blockChance: 8,  aiStyle: 'pack_hunter' },
+    'Frost Wolf':             { hp: 480,   dmgWay: 'hit',   dmg: 52,  size: 22, reload: 38,  spd: 3.1, range: 960,  atkRange: 58,  exp: 165,  weight: 0.93, knockBack: 7,  gems: 150,  blockChance: 6,  aiStyle: 'pack_hunter' },
+    'Frost Mage':             { hp: 640,   dmgWay: 'shoot', dmg: 'frost bolt', size: 23, reload: 94, spd: 1.7, range: 1200, atkRange: 340, exp: 235, weight: 0.94, knockBack: 6, gems: 215, blockChance: 8, accuracy: 0.06, aiStyle: 'healer_caster', healAmt: 240, healCool: 260 },
+    'Snowman':                { hp: 580,   dmgWay: 'shoot', dmg: 'snowball',  size: 22, reload: 82,  spd: 1.4, range: 1200, atkRange: 280, exp: 195,  weight: 0.95, knockBack: 7,  gems: 175,  blockChance: 5,  accuracy: 0.09, aiStyle: 'archer' },
+    'Yeti':                   { hp: 950,   dmgWay: 'hit',   dmg: 74,  size: 32, reload: 65,  spd: 1.8, range: 750,  atkRange: 78,  exp: 265,  weight: 0.94, knockBack: 9,  gems: 240,  blockChance: 12, aiStyle: 'bruiser' },
+    'Dungeon Snowman':        { hp: 720,   dmgWay: 'shoot', dmg: 'snowball2', size: 24, reload: 74,  spd: 1.4, range: 1300, atkRange: 280, exp: 230,  weight: 0.95, knockBack: 8,  gems: 210,  blockChance: 8,  accuracy: 0.08, aiStyle: 'archer' },
+    'Dungeon Yeti':           { hp: 1100,  dmgWay: 'hit',   dmg: 80,  size: 36, reload: 62,  spd: 1.9, range: 1200, atkRange: 84,  exp: 290,  weight: 0.94, knockBack: 10, gems: 265,  blockChance: 14, aiStyle: 'bruiser' },
+    'Dungeon Yeti Boss':      { hp: 6500,  dmgWay: 'hit',   dmg: 115, size: 62, reload: 65,  spd: 2.2, range: 1400, atkRange: 135, exp: 2200, weight: 0.90, knockBack: 15, gems: 2600, blockChance: 20, aiStyle: 'boss' },
 
     // Tier 4: Elf Forest & Heart of the Tree
-    'Elf':                    { hp: 1600,  dmgWay: 'shoot', dmg: 'elf arrow', size: 24, reload: 72,  spd: 2.0, range: 1300, atkRange: 140, exp: 480,  weight: 0.93, knockBack: 8,  gems: 420,  blockChance: 6,  accuracy: 0.05 },
-    'Elf Warrior':            { hp: 2400,  dmgWay: 'hit',   dmg: 145, size: 26, reload: 54,  spd: 2.3, range: 1200, atkRange: 96,  exp: 640,  weight: 0.93, knockBack: 10, gems: 580,  blockChance: 14 },
-    'Dungeon Elf':            { hp: 2000,  dmgWay: 'shoot', dmg: 'elf arrow', size: 26, reload: 78,  spd: 1.9, range: 1300, atkRange: 140, exp: 560,  weight: 0.93, knockBack: 8,  gems: 500,  blockChance: 8,  accuracy: 0.05 },
-    'Dungeon Elf Warrior':    { hp: 2800,  dmgWay: 'hit',   dmg: 155, size: 28, reload: 54,  spd: 2.3, range: 1200, atkRange: 102, exp: 720,  weight: 0.93, knockBack: 11, gems: 650,  blockChance: 15 },
-    'Dungeon Elf Boss':       { hp: 16000, dmgWay: 'hit',   dmg: 200, size: 60, reload: 58,  spd: 2.3, range: 1400, atkRange: 140, exp: 5200, weight: 0.86, knockBack: 14, gems: 6200, blockChance: 22 },
+    'Elf':                    { hp: 1600,  dmgWay: 'shoot', dmg: 'elf arrow', size: 24, reload: 84,  spd: 2.0, range: 1300, atkRange: 340, exp: 480,  weight: 0.93, knockBack: 8,  gems: 420,  blockChance: 6,  accuracy: 0.05, aiStyle: 'archer' },
+    'Elf Warrior':            { hp: 2400,  dmgWay: 'hit',   dmg: 145, size: 26, reload: 48,  spd: 2.3, range: 1200, atkRange: 108, exp: 640,  weight: 0.93, knockBack: 10, gems: 580,  blockChance: 14, aiStyle: 'strafe_melee', weapon: 'Mythril Katana' },
+    'Elf Mystic':             { hp: 1900,  dmgWay: 'shoot', dmg: 'spirit orb',size: 24, reload: 88,  spd: 1.95,range: 1300, atkRange: 360, exp: 580,  weight: 0.93, knockBack: 8,  gems: 520,  blockChance: 9,  accuracy: 0.05, aiStyle: 'healer_caster', healAmt: 620, healCool: 250 },
+    'Dungeon Elf':            { hp: 2000,  dmgWay: 'shoot', dmg: 'elf arrow', size: 26, reload: 84,  spd: 1.9, range: 1300, atkRange: 340, exp: 560,  weight: 0.93, knockBack: 8,  gems: 500,  blockChance: 8,  accuracy: 0.05, aiStyle: 'archer' },
+    'Dungeon Elf Warrior':    { hp: 2800,  dmgWay: 'hit',   dmg: 155, size: 28, reload: 48,  spd: 2.3, range: 1200, atkRange: 112, exp: 720,  weight: 0.93, knockBack: 11, gems: 650,  blockChance: 15, aiStyle: 'strafe_melee', weapon: 'Mythril Katana' },
+    'Dungeon Elf Boss':       { hp: 16000, dmgWay: 'hit',   dmg: 200, size: 60, reload: 58,  spd: 2.3, range: 1400, atkRange: 140, exp: 5200, weight: 0.86, knockBack: 14, gems: 6200, blockChance: 22, aiStyle: 'boss' },
 
     // Tier 5: Molten Lands & Volcanic Caldera
-    'Molten Monster':         { hp: 5200,  dmgWay: 'hit',   dmg: 240, size: 38, reload: 64,  spd: 2.4, range: 1200, atkRange: 104, exp: 1250, weight: 0.88, knockBack: 10, gems: 1150, blockChance: 22 },
-    'Dungeon Molten Monster': { hp: 6200,  dmgWay: 'hit',   dmg: 270, size: 40, reload: 62,  spd: 2.4, range: 1300, atkRange: 112, exp: 1480, weight: 0.88, knockBack: 11, gems: 1350, blockChance: 24 },
-    'Dungeon Molten Boss':    { hp: 38000, dmgWay: 'hit',   dmg: 340, size: 64, reload: 68,  spd: 2.4, range: 1500, atkRange: 148, exp: 12000,weight: 0.86, knockBack: 16, gems: 14000,blockChance: 26 },
-    'Soldier':                { hp: 400,   dmgWay: 'shoot', dmg: 'arrow', size: 22, reload: 70, spd: 2.0, range: 600, atkRange: 50, exp: 0, weight: 0.95, knockBack: 5, gems: 0, blockChance: 15 }
+    'Molten Monster':         { hp: 5200,  dmgWay: 'hit',   dmg: 240, size: 38, reload: 64,  spd: 2.4, range: 1200, atkRange: 104, exp: 1250, weight: 0.88, knockBack: 10, gems: 1150, blockChance: 22, aiStyle: 'bruiser' },
+    'Dungeon Molten Monster': { hp: 6200,  dmgWay: 'hit',   dmg: 270, size: 40, reload: 62,  spd: 2.4, range: 1300, atkRange: 112, exp: 1480, weight: 0.88, knockBack: 11, gems: 1350, blockChance: 24, aiStyle: 'bruiser' },
+    'Dungeon Molten Boss':    { hp: 38000, dmgWay: 'hit',   dmg: 340, size: 64, reload: 68,  spd: 2.4, range: 1500, atkRange: 148, exp: 12000,weight: 0.86, knockBack: 16, gems: 14000,blockChance: 26, aiStyle: 'boss' },
+    'Soldier':                { hp: 400,   dmgWay: 'shoot', dmg: 'arrow', size: 22, reload: 70, spd: 2.0, range: 600, atkRange: 260, exp: 0, weight: 0.95, knockBack: 5, gems: 0, blockChance: 15, aiStyle: 'archer' }
 };
 
 const SLIME_TYPES = new Set([
@@ -286,6 +297,20 @@ function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
         knockBack: def.knockBack,
         blockChance: def.blockChance,
         accuracy: def.accuracy || 0.05,
+        aiStyle: def.aiStyle || 'bruiser',
+        weapon: def.weapon || null,
+        healAmt: def.healAmt || 0,
+        healCoolMax: def.healCool || 250,
+        healCool: Math.floor(Math.random() * 80),
+        strafeDir: Math.random() < 0.5 ? -1 : 1,
+        strafeTimer: 110 + Math.random() * 140,
+        flankAngle: (Math.random() - 0.5) * 1.4,
+        pounceCool: 70 + Math.random() * 60,
+        swingOff: 0,
+        swingTimer: 0,
+        swingSide: 1,
+        bowCharge: 0,
+        groupId: extra.groupId || null,
         jumpCool: def.jumpCool ? Math.floor(rand(20, def.jumpCool)) : 0,
         jumpReset: def.jumpReset || 160,
         r: 0,
@@ -307,7 +332,7 @@ function createNpc(sceneName, x, y, type, team = 'enemy', extra = {}) {
 }
 
 function serializeNpc(n) {
-    return {
+    const out = {
         id: n.id,
         type: n.type,
         team: n.team,
@@ -323,6 +348,9 @@ function serializeNpc(n) {
         maxHp: n.maxHp,
         spawnRoom: n.spawnRoom
     };
+    if (n.swingOff && Math.abs(n.swingOff) > 0.02) out.sw = Math.round(n.swingOff * 100) / 100;
+    if (n.bowCharge && n.bowCharge > 0.02) out.bc = Math.round(n.bowCharge * 100) / 100;
+    return out;
 }
 
 // Tick-rate-invariant continuous-time exponential damping (100 Hz canonical ref units).
@@ -381,9 +409,11 @@ function broadcastToScene(sceneName, packet, excludeId = null) {
 
 function maintainOverworldSpawns() {
     const counts = {};
+    const groupCounts = {};
     for (const n of overworldNpcs.values()) {
         if (n.team !== 'enemy') continue;
         counts[n.type] = (counts[n.type] || 0) + 1;
+        if (n.groupId) groupCounts[n.groupId] = (groupCounts[n.groupId] || 0) + 1;
     }
 
     let maxPlayerUpgrades = 1;
@@ -396,8 +426,38 @@ function maintainOverworldSpawns() {
         if (cfg.boss && serverTick % 120 !== 0) continue;
         if (maxPlayerUpgrades < cfg.minUpgrades) continue;
         const current = counts[cfg.type] || 0;
+        if (cfg.type === 'Goblin' && current < 6) {
+            // Roaming Goblin warband instead of lonely singles!
+            const gx = rand(cfg.minX, cfg.maxX);
+            const gy = rand(cfg.minY, cfg.maxY);
+            createNpc('adventure', gx, gy, 'Goblin', 'enemy');
+            createNpc('adventure', gx + rand(-90, 90), gy + rand(-90, 90), 'Goblin', 'enemy');
+            createNpc('adventure', gx + rand(-110, 110), gy + rand(-110, 110), 'Goblin Archer', 'enemy');
+            continue;
+        }
         for (let k = current; k < cfg.cap; k += 1) {
             createNpc('adventure', rand(cfg.minX, cfg.maxX), rand(cfg.minY, cfg.maxY), cfg.type, 'enemy');
+        }
+    }
+
+    // Coordinated POI Camps & Wolf Packs (refill cleanly when wiped out)
+    if (Array.isArray(WORLD_GROUP_SPAWNS)) {
+        for (let gi = 0; gi < WORLD_GROUP_SPAWNS.length; gi += 1) {
+            const grp = WORLD_GROUP_SPAWNS[gi];
+            if ((groupCounts[grp.id] || 0) === 0) {
+                for (let mi = 0; mi < grp.members.length; mi += 1) {
+                    const ang = (mi / grp.members.length) * Math.PI * 2 + rand(-0.3, 0.3);
+                    const rad = rand(45, grp.spread);
+                    createNpc(
+                        'adventure',
+                        grp.x + Math.cos(ang) * rad,
+                        grp.y + Math.sin(ang) * rad,
+                        grp.members[mi],
+                        'enemy',
+                        { groupId: grp.id }
+                    );
+                }
+            }
         }
     }
 }
@@ -550,7 +610,7 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
 
     const list = Array.from(npcMap.values());
     const walls = sceneName === 'adventure'
-        ? BASE_WALLS
+        ? OVERWORLD_WALLS
         : ((dungeons[sceneName] && dungeons[sceneName].layoutObj) ? dungeons[sceneName].layoutObj.walls : []);
     const nowMs = Date.now();
 
@@ -635,7 +695,8 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
         }
 
         if (target) {
-            n.r = Math.atan2(target.y - n.y, target.x - n.x);
+            const aimA = Math.atan2(target.y - n.y, target.x - n.x);
+            n.r = aimA;
             if (serverTick % 45 === 0) {
                 n.closestX = target.x + rand(-n.size - target.size - 60, n.size + target.size + 60);
                 n.closestY = target.y + rand(-n.size - target.size - 60, n.size + target.size + 60);
@@ -644,19 +705,10 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                 n.closestY = target.y;
             }
 
-            // Ranged NPC attacks broadcast real projectiles to everyone in the scene
-            if (n.dmgWay === 'shoot' && n.lastAttack <= 0) {
-                const shootR = Math.atan2(target.y - n.y, target.x - n.x) + rand(-n.accuracy, n.accuracy);
-                broadcastToScene(sceneName, {
-                    type: 'enemy_projectile',
-                    scene: sceneName,
-                    x: Math.round(n.x * 10) / 10,
-                    y: Math.round(n.y * 10) / 10,
-                    r: Math.round(shootR * 1000) / 1000,
-                    projType: n.dmg,
-                    team: n.team
-                });
-                n.lastAttack = n.reload;
+            n.strafeTimer = (n.strafeTimer || 120) - su;
+            if (n.strafeTimer <= 0) {
+                n.strafeDir = -(n.strafeDir || 1);
+                n.strafeTimer = 110 + Math.random() * 140;
             }
 
             // Synced Choreographed Boss Attacks (Unique Red Line/Circle/Rect Telegraphs!)
@@ -724,7 +776,7 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                 }
             }
 
-            // Movement: Slime jump vs continuous chase
+            // TACTICAL AI MOVEMENT & ACTIONS (Strafing, Weapon Swings, Bow Draw, Healers, Pack Flanking!)
             if (SLIME_TYPES.has(n.type)) {
                 n.jumpCool -= su;
                 if (n.jumpCool <= 0) {
@@ -734,18 +786,147 @@ function stepSceneNpcs(sceneName, npcMap, scenePlayers, stepUnits) {
                     else if (n.closestY > n.y || Math.random() < 0.1) n.aY += n.spd + rand(-0.1, 0.1);
                     n.jumpCool = n.jumpReset + rand(-10, 10);
                 }
+            } else if (n.aiStyle === 'strafe_melee') {
+                // Weapon swing windup -> active slash arc -> recovery synced via `sw`!
+                if (n.swingTimer > 0) {
+                    n.swingTimer -= su;
+                    const prog = 1 - Math.max(0, n.swingTimer) / 36;
+                    if (prog < 0.35) n.swingOff = -n.swingSide * (prog / 0.35) * 1.15;
+                    else if (prog < 0.72) n.swingOff = n.swingSide * (-1.15 + ((prog - 0.35) / 0.37) * 2.35);
+                    else n.swingOff = n.swingSide * 1.2 * (1 - (prog - 0.72) / 0.28);
+                    if (n.swingTimer <= 0) n.swingOff = 0;
+                } else if (targetDist < n.atkRange + 26 && n.lastAttack <= 0) {
+                    n.swingTimer = 36;
+                    n.swingSide = -(n.swingSide || 1);
+                    n.lastAttack = n.reload + 24;
+                }
+                let moveA = aimA;
+                if (targetDist < 320 && targetDist > 68) moveA = aimA + n.strafeDir * 0.62;
+                else if (targetDist <= 68) moveA = aimA + n.strafeDir * 1.35;
+                n.vx = Math.cos(moveA) * n.spd;
+                n.vy = Math.sin(moveA) * n.spd;
+                n.x += n.vx * su;
+                n.y += n.vy * su;
+            } else if (n.aiStyle === 'pack_hunter') {
+                // Wolves flank on distinct angular offsets & pounce!
+                n.pounceCool = (n.pounceCool || 80) - su;
+                const flankA = aimA + (targetDist > 130 ? (n.flankAngle || 0) : 0);
+                n.vx = Math.cos(flankA) * n.spd;
+                n.vy = Math.sin(flankA) * n.spd;
+                n.x += n.vx * su;
+                n.y += n.vy * su;
+                if (targetDist < 210 && targetDist > 75 && n.pounceCool <= 0) {
+                    n.aX += Math.cos(aimA) * 11;
+                    n.aY += Math.sin(aimA) * 11;
+                    n.pounceCool = 150 + Math.random() * 80;
+                }
+            } else if (n.aiStyle === 'archer') {
+                // Kite & strafe laterally while visibly charging bow (`bc`: 0 -> 1)!
+                let moveA = aimA + n.strafeDir * (Math.PI / 2);
+                let sc = 0.72;
+                if (targetDist > 390) { moveA = aimA + n.strafeDir * 0.3; sc = 1.0; }
+                else if (targetDist < 200) { moveA = aimA + Math.PI + n.strafeDir * 0.45; sc = 0.85; }
+                n.vx = Math.cos(moveA) * n.spd * sc;
+                n.vy = Math.sin(moveA) * n.spd * sc;
+                n.x += n.vx * su;
+                n.y += n.vy * su;
+                if (n.lastAttack <= 0 && targetDist < n.range * 0.92) {
+                    n.bowCharge = Math.min(1, (n.bowCharge || 0) + su / 58);
+                    if (n.bowCharge >= 1) {
+                        const shootR = aimA + rand(-n.accuracy, n.accuracy);
+                        broadcastToScene(sceneName, {
+                            type: 'enemy_projectile',
+                            scene: sceneName,
+                            x: Math.round(n.x * 10) / 10,
+                            y: Math.round(n.y * 10) / 10,
+                            r: Math.round(shootR * 1000) / 1000,
+                            projType: n.dmg,
+                            team: n.team
+                        });
+                        n.bowCharge = 0;
+                        n.lastAttack = n.reload;
+                    }
+                } else {
+                    n.bowCharge = Math.max(0, (n.bowCharge || 0) - su * 0.04);
+                }
+            } else if (n.aiStyle === 'healer_caster') {
+                // Backline caster: heals wounded nearby allies with synced `npc_heal` pulse or casts bolts!
+                let moveA = aimA + n.strafeDir * (Math.PI / 2);
+                let sc = 0.7;
+                if (targetDist > 420) { moveA = aimA + n.strafeDir * 0.35; sc = 1.0; }
+                else if (targetDist < 230) { moveA = aimA + Math.PI + n.strafeDir * 0.4; sc = 0.85; }
+                n.vx = Math.cos(moveA) * n.spd * sc;
+                n.vy = Math.sin(moveA) * n.spd * sc;
+                n.x += n.vx * su;
+                n.y += n.vy * su;
+
+                n.healCool = (n.healCool || 0) - su;
+                let woundedAlly = null;
+                if (n.healCool <= 0 && n.healAmt > 0) {
+                    for (let hi = 0; hi < list.length; hi += 1) {
+                        const cand = list[hi];
+                        if (cand && cand.team === n.team && cand.hp > 0 && cand.hp < cand.maxHp * 0.78 && dist(n.x, n.y, cand.x, cand.y) < 480) {
+                            woundedAlly = cand;
+                            break;
+                        }
+                    }
+                }
+                if (woundedAlly) {
+                    n.bowCharge = Math.min(1, (n.bowCharge || 0) + su / 52);
+                    if (n.bowCharge >= 1) {
+                        for (let hi = 0; hi < list.length; hi += 1) {
+                            const a = list[hi];
+                            if (a && a.team === n.team && a.hp > 0 && dist(n.x, n.y, a.x, a.y) < 480) {
+                                a.hp = Math.min(a.maxHp, a.hp + n.healAmt);
+                            }
+                        }
+                        broadcastToScene(sceneName, {
+                            type: 'npc_heal',
+                            scene: sceneName,
+                            x: Math.round(n.x * 10) / 10,
+                            y: Math.round(n.y * 10) / 10,
+                            radius: 480
+                        });
+                        n.bowCharge = 0;
+                        n.healCool = n.healCoolMax || 250;
+                        n.lastAttack = Math.max(n.lastAttack, 45);
+                    }
+                } else if (n.lastAttack <= 0 && targetDist < n.range * 0.92) {
+                    n.bowCharge = Math.min(1, (n.bowCharge || 0) + su / 55);
+                    if (n.bowCharge >= 1) {
+                        const castR = aimA + rand(-n.accuracy, n.accuracy);
+                        broadcastToScene(sceneName, {
+                            type: 'enemy_projectile',
+                            scene: sceneName,
+                            x: Math.round(n.x * 10) / 10,
+                            y: Math.round(n.y * 10) / 10,
+                            r: Math.round(castR * 1000) / 1000,
+                            projType: n.dmg,
+                            team: n.team
+                        });
+                        n.bowCharge = 0;
+                        n.lastAttack = n.reload;
+                    }
+                } else {
+                    n.bowCharge = Math.max(0, (n.bowCharge || 0) - su * 0.04);
+                }
             } else {
-                n.vx = Math.cos(n.r + n.rChange) * n.spd;
-                n.vy = Math.sin(n.r + n.rChange) * n.spd;
+                // Bruisers / Bosses
+                n.vx = Math.cos(n.r + n.rChange * 0.4) * n.spd;
+                n.vy = Math.sin(n.r + n.rChange * 0.4) * n.spd;
                 n.x += n.vx * su;
                 n.y += n.vy * su;
             }
-        } else if (SLIME_TYPES.has(n.type)) {
-            n.jumpCool -= su;
-            if (n.jumpCool <= 0) {
-                n.aX += rand(-n.spd * 0.4, n.spd * 0.4);
-                n.aY += rand(-n.spd * 0.4, n.spd * 0.4);
-                n.jumpCool = n.jumpReset + rand(-10, 10);
+        } else {
+            n.bowCharge = Math.max(0, (n.bowCharge || 0) - su * 0.05);
+            if (n.swingOff) n.swingOff *= 0.85;
+            if (SLIME_TYPES.has(n.type)) {
+                n.jumpCool -= su;
+                if (n.jumpCool <= 0) {
+                    n.aX += rand(-n.spd * 0.4, n.spd * 0.4);
+                    n.aY += rand(-n.spd * 0.4, n.spd * 0.4);
+                    n.jumpCool = n.jumpReset + rand(-10, 10);
+                }
             }
         }
 

@@ -1024,7 +1024,10 @@
                     if (typeof player !== "undefined" && player && (!player.invulnFrames || player.invulnFrames <= 0)) {
                         if (pointHitTelegraph(player.x, player.y, player.size || 20, tg)) {
                             var sb = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(player) : null;
-                            var dr = sb ? (1 - sb.dmgReduction) : 1;
+                            var rb = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(player) : null;
+                            var bf = typeof getPlayerBuffBonuses === "function" ? getPlayerBuffBonuses(player) : null;
+                            var totalDr = Math.min(0.75, (sb ? sb.dmgReduction : 0) + (rb ? rb.dmgReduction : 0) + (bf ? bf.dmgReduction : 0));
+                            var dr = 1 - totalDr;
                             var kbScale = sb ? sb.kbTakenMult : 1;
                             var afterArmor = Math.max(tg.dmg * 0.14, tg.dmg - (player.armorPoint || 0));
                             player.hp -= Math.max(2, Math.round(afterArmor * dr));

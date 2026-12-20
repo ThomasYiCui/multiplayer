@@ -245,6 +245,8 @@ RemotePlayer.prototype.draw = function() {
                 existing.rChange = sn.rChange;
                 existing.maxHp = sn.maxHp;
                 existing.spawnRoom = sn.spawnRoom;
+                existing.netSwingOff = typeof sn.sw === "number" ? sn.sw : 0;
+                existing.netBowCharge = typeof sn.bc === "number" ? sn.bc : 0;
 
                 const sinceLocalHit = now - (existing._lastLocalHitAt || 0);
                 // Ignore stale pre-hit server position/velocity until server acks our hitSeq
@@ -305,6 +307,10 @@ RemotePlayer.prototype.draw = function() {
                 created.netTargetX = sn.x;
                 created.netTargetY = sn.y;
                 created.netTargetR = sn.r;
+                created.netSwingOff = typeof sn.sw === "number" ? sn.sw : 0;
+                created.netBowCharge = typeof sn.bc === "number" ? sn.bc : 0;
+                created.swingOff = created.netSwingOff;
+                created.bowCharge = created.netBowCharge;
                 created.errX = 0;
                 created.errY = 0;
                 created.rChange = sn.rChange || 0;
@@ -500,10 +506,15 @@ RemotePlayer.prototype.draw = function() {
                     const participated =
                         json.killerId === net.clientId ||
                         (Array.isArray(json.participants) && json.participants.includes(net.clientId));
+                    var bonusDrop = 0;
+                    if (participated && typeof getPlayerRuneBonuses === "function" && typeof player !== "undefined") {
+                        var rbNode = getPlayerRuneBonuses(player);
+                        if (rbNode.harvestBonusDropChance > 0 && Math.random() < rbNode.harvestBonusDropChance) bonusDrop = 1;
+                    }
                     if (typeof spawnDroppedItems === "function") {
-                        spawnDroppedItems(dropX, dropY, json.dropItem, json.dropQty, participated);
+                        spawnDroppedItems(dropX, dropY, json.dropItem, (json.dropQty || 1) + bonusDrop, participated);
                     } else if (participated && typeof addResourceToBag === "function") {
-                        addResourceToBag(json.dropItem, json.dropQty);
+                        addResourceToBag(json.dropItem, (json.dropQty || 1) + bonusDrop);
                     }
                     break;
                 }
@@ -623,6 +634,13 @@ RemotePlayer.prototype.draw = function() {
                     break;
                 }
 
+                case "npc_heal": {
+                    if (normalizeRenderScene(json.scene) === normalizeRenderScene(scene) && typeof spawnNpcHealRing === "function") {
+                        spawnNpcHealRing(json.x, json.y, json.radius || 380);
+                    }
+                    break;
+                }
+
                 case "support_heal": {
                     if (normalizeRenderScene(json.scene) !== normalizeRenderScene(scene)) break;
                     if (typeof spawnSupportHealRing === "function") {
@@ -650,7 +668,8 @@ RemotePlayer.prototype.draw = function() {
                         (Array.isArray(json.participants) && json.participants.includes(net.clientId));
 
                     if (participated && typeof player !== "undefined" && player) {
-                        if (json.gems) changeGems(json.gems);
+                        var luckMult = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(player).luckGemMult : 1;
+                        if (json.gems) changeGems(Math.round(json.gems * luckMult));
                         if (json.team === "enemy" && json.exp) {
                             player.exp += json.exp;
                         }

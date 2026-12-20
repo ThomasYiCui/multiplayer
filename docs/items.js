@@ -109,6 +109,39 @@ var BLACKSMITH_RECIPES = {
     ]
 };
 
+var RUNE_DEFS = {
+    "Warden Rune":    { name: "Warden Rune",    short: "Warden",    slot: "armor",  color: [95, 165, 240],  price: 550, applyFee: 240, statLine: "+10% Damage Reduction",          desc: "Imbue onto Armor for +10% damage reduction per piece." },
+    "Thorns Rune":    { name: "Thorns Rune",    short: "Thorns",    slot: "armor",  color: [175, 92, 225],  price: 600, applyFee: 250, statLine: "Reflects 35% Melee DMG",         desc: "Imbue onto Armor to reflect melee damage back at attackers." },
+    "Vitality Rune":  { name: "Vitality Rune",  short: "Vitality",  slot: "armor",  color: [72, 215, 118],  price: 500, applyFee: 200, statLine: "+45 Max HP & +25% Regen",        desc: "Imbue onto Armor to boost maximum health and regeneration." },
+    "Swiftness Rune": { name: "Swiftness Rune", short: "Swiftness", slot: "armor",  color: [110, 225, 245], price: 520, applyFee: 200, statLine: "+0.35 Speed & +25% Stam Regen",  desc: "Imbue onto Armor for swift footwork and stamina recovery." },
+    "Lightning Rune": { name: "Lightning Rune", short: "Lightning", slot: "weapon", color: [248, 226, 62],  price: 780, applyFee: 300, statLine: "30% Chain Shock (+45% DMG)",     desc: "Imbue onto a Sword to call down chain lightning arcs on hit." },
+    "Lifesteal Rune": { name: "Lifesteal Rune", short: "Lifesteal", slot: "weapon", color: [225, 58, 78],   price: 820, applyFee: 320, statLine: "Heal 12% of Sword DMG",          desc: "Imbue onto a Sword to siphon enemy vitality with every strike." },
+    "Flame Rune":     { name: "Flame Rune",     short: "Flame",     slot: "weapon", color: [248, 122, 34],  price: 650, applyFee: 260, statLine: "Ignites Enemies (Burn DoT)",     desc: "Imbue onto a Sword to scorch foes with lingering fire damage." },
+    "Harvest Rune":   { name: "Harvest Rune",   short: "Harvest",   slot: "tool",   color: [224, 178, 52],  price: 520, applyFee: 200, statLine: "+35% Gather & 40% Bonus Ore",    desc: "Imbue onto a Pickaxe or Axe for faster gathering and bonus drops." },
+    "Luck Rune":      { name: "Luck Rune",      short: "Luck",      slot: "any",    color: [72, 232, 168],  price: 680, applyFee: 280, statLine: "+25% Bonus Gems from Drops",     desc: "Imbue onto any Weapon, Tool, or Armor to boost Gem drops." }
+};
+
+var RUNE_ORDER = [
+    "Warden Rune", "Thorns Rune", "Vitality Rune", "Swiftness Rune",
+    "Lightning Rune", "Lifesteal Rune", "Flame Rune", "Harvest Rune", "Luck Rune"
+];
+
+var CONSUMABLE_ITEMS = {
+    "Bandage":        { name: "Bandage",        kind: "bandage",  color: [232, 232, 238], accent: [215, 52, 58],  price: 50,  effect: "heal",     pct: 0.25, durationSec: 0,  statLine: "Restores 25% HP",                     desc: "Quick field wrap. Put in hotbar [1-6] or press [B]." },
+    "Health Potion":  { name: "Health Potion",  kind: "potion",   color: [225, 48, 62],   accent: [255, 165, 170],price: 140, effect: "heal",     pct: 0.50, durationSec: 0,  statLine: "Restores 50% HP",                     desc: "Concentrated crimson brew for heavy healing." },
+    "Mana Potion":    { name: "Mana Potion",    kind: "potion",   color: [52, 130, 242],  accent: [160, 210, 255],price: 60,  effect: "mana",     pct: 0.35, durationSec: 0,  statLine: "Restores 35% Mana",                   desc: "Arcane elixir. Put in hotbar [1-6] or press [M]." },
+    "Regen Potion":   { name: "Regen Potion",   kind: "potion",   color: [76, 222, 126],  accent: [185, 255, 205],price: 180, effect: "regen",    mult: 3.2, durationSec: 25, statLine: "25s: +220% HP & Mana Regen",          desc: "Rapidly restores health and mana over 25 seconds." },
+    "Damage Potion":  { name: "Damage Potion",  kind: "potion",   color: [242, 114, 34],  accent: [255, 208, 120],price: 220, effect: "damage",   mult: 1.35,durationSec: 30, statLine: "30s: +35% Sword & Spell DMG",         desc: "Fierce tonic that surges weapon and spell power." },
+    "Mining Potion":  { name: "Mining Potion",  kind: "potion",   color: [238, 198, 52],  accent: [255, 242, 170],price: 160, effect: "mining",   mult: 1.55,durationSec: 45, statLine: "45s: +55% Mining & Chopping",         desc: "Sharpens focus to shatter ores and timber rapidly." },
+    "Swift Potion":   { name: "Swift Potion",   kind: "potion",   color: [98, 224, 248],  accent: [210, 248, 255],price: 170, effect: "swift",    spd: 0.75, durationSec: 30, statLine: "30s: +0.75 Speed & +60% Stam",        desc: "Wind-infused draught for speed and stamina recovery." },
+    "Ironhide Potion":{ name: "Ironhide Potion",kind: "potion",   color: [164, 176, 194], accent: [225, 232, 242],price: 210, effect: "ironhide", dr: 0.25,  durationSec: 30, statLine: "30s: +25% DMG Reduction & +20 DEF",   desc: "Hardens your guard against dungeon and boss hits." }
+};
+
+var CONSUMABLE_ORDER = [
+    "Bandage", "Health Potion", "Mana Potion", "Regen Potion",
+    "Damage Potion", "Mining Potion", "Swift Potion", "Ironhide Potion"
+];
+
 // ---------------------------------------------------------
 // ITEM HELPERS & UNIFIED INVENTORY OPERATIONS
 // ---------------------------------------------------------
@@ -129,18 +162,205 @@ function isRingItem(id) {
     return Boolean(id && typeof id === "string" && id.indexOf("Ring of Slimes") === 0);
 }
 
-function isStackableItem(id) {
-    return Boolean(id && RESOURCE_ITEMS[id]);
+function isRuneItem(id) {
+    return Boolean(id && RUNE_DEFS[id]);
 }
 
-function getItemDescription(id) {
+function isConsumableItem(id) {
+    return Boolean(id && CONSUMABLE_ITEMS[id]);
+}
+
+function isStackableItem(id) {
+    return Boolean(id && (RESOURCE_ITEMS[id] || RUNE_DEFS[id] || CONSUMABLE_ITEMS[id]));
+}
+
+function isEnchantableItem(id) {
+    return Boolean(isSwordItem(id) || isToolItem(id) || isArmorItem(id));
+}
+
+function canApplyRuneToItem(runeId, itemId) {
+    var rd = RUNE_DEFS[runeId];
+    if (!rd || !isEnchantableItem(itemId)) return false;
+    if (rd.slot === "any") return true;
+    if (rd.slot === "weapon") return isSwordItem(itemId);
+    if (rd.slot === "tool") return isToolItem(itemId);
+    if (rd.slot === "armor") return isArmorItem(itemId);
+    return false;
+}
+
+function getItemDescription(id, runeId) {
     if (!id) return "";
-    if (RESOURCE_ITEMS[id]) return RESOURCE_ITEMS[id].biome + " — " + RESOURCE_ITEMS[id].desc;
-    if (SWORD_STATS[id]) return "Sword • DMG " + SWORD_STATS[id].dmg + " • KB " + SWORD_STATS[id].kb + " — " + SWORD_STATS[id].desc;
-    if (TOOL_STATS[id]) return (TOOL_STATS[id].kind === "pickaxe" ? "Pickaxe" : "Axe") + " • Power " + TOOL_STATS[id].power + " — " + TOOL_STATS[id].desc;
-    if (ARMOR_STATS[id]) return "Armor (" + ARMOR_STATS[id].slot + ") • +" + ARMOR_STATS[id].defense + " DEF — " + ARMOR_STATS[id].desc;
-    if (isRingItem(id)) return "Summon Ring — Click to summon allied Slimes using Mana.";
-    return id;
+    var base = id;
+    if (RESOURCE_ITEMS[id]) base = RESOURCE_ITEMS[id].biome + " — " + RESOURCE_ITEMS[id].desc;
+    else if (RUNE_DEFS[id]) base = "Enchant Rune (" + RUNE_DEFS[id].slot + ") • " + RUNE_DEFS[id].statLine;
+    else if (CONSUMABLE_ITEMS[id]) base = CONSUMABLE_ITEMS[id].statLine + " — " + CONSUMABLE_ITEMS[id].desc;
+    else if (SWORD_STATS[id]) base = "Sword • DMG " + SWORD_STATS[id].dmg + " • KB " + SWORD_STATS[id].kb;
+    else if (TOOL_STATS[id]) base = (TOOL_STATS[id].kind === "pickaxe" ? "Pickaxe" : "Axe") + " • Power " + TOOL_STATS[id].power;
+    else if (ARMOR_STATS[id]) base = "Armor (" + ARMOR_STATS[id].slot + ") • +" + ARMOR_STATS[id].defense + " DEF";
+    else if (isRingItem(id)) base = "Summon Ring — Click to summon allied Slimes using Mana.";
+    if (runeId && RUNE_DEFS[runeId]) {
+        base += "  [" + RUNE_DEFS[runeId].short + ": " + RUNE_DEFS[runeId].statLine + "]";
+    }
+    return base;
+}
+
+function getPlayerRuneBonuses(p) {
+    var out = {
+        dmgReduction: 0,
+        thornsPct: 0,
+        bonusHp: 0,
+        hpRegenMult: 1,
+        bonusSpd: 0,
+        staminaRegenMult: 1,
+        lightningChance: 0,
+        lifestealPct: 0,
+        flameOnHit: false,
+        harvestPowerMult: 1,
+        harvestBonusDropChance: 0,
+        luckGemMult: 1
+    };
+    if (!p) return out;
+
+    // 1. Check all 3 equipped armor slots
+    var armorKeys = ["helmet", "chestplate", "leggings"];
+    for (var i = 0; i < armorKeys.length; i++) {
+        var piece = p.armorSlots && p.armorSlots[armorKeys[i]];
+        if (!piece || !piece.rune) continue;
+        var r = piece.rune;
+        if (r === "Warden Rune") out.dmgReduction += 0.10;
+        else if (r === "Thorns Rune") out.thornsPct += 0.35;
+        else if (r === "Vitality Rune") { out.bonusHp += 45; out.hpRegenMult += 0.25; }
+        else if (r === "Swiftness Rune") { out.bonusSpd += 0.35; out.staminaRegenMult += 0.25; }
+        else if (r === "Luck Rune") out.luckGemMult += 0.25;
+    }
+
+    // 2. Check currently selected hotbar weapon/tool
+    var heldObj = p.hotbarSlots && p.hotbarSlots[p.selectedInventory];
+    if (heldObj && heldObj.rune) {
+        var hr = heldObj.rune;
+        if (hr === "Lightning Rune" && isSwordItem(heldObj.id)) out.lightningChance = 0.30;
+        else if (hr === "Lifesteal Rune" && isSwordItem(heldObj.id)) out.lifestealPct = 0.12;
+        else if (hr === "Flame Rune" && isSwordItem(heldObj.id)) out.flameOnHit = true;
+        else if (hr === "Harvest Rune" && isToolItem(heldObj.id)) {
+            out.harvestPowerMult += 0.35;
+            out.harvestBonusDropChance += 0.40;
+        } else if (hr === "Luck Rune") {
+            out.luckGemMult += 0.25;
+        }
+    }
+
+    out.dmgReduction = Math.min(0.45, out.dmgReduction);
+    return out;
+}
+
+function getPlayerBuffBonuses(p) {
+    var out = {
+        dmgMult: 1,
+        miningMult: 1,
+        hpRegenMult: 1,
+        manaRegenMult: 1,
+        bonusSpd: 0,
+        staminaRegenMult: 1,
+        dmgReduction: 0,
+        bonusDef: 0
+    };
+    if (!p || !p.activeBuffs) return out;
+    var now = Date.now();
+    var anyExpired = false;
+    for (var key in p.activeBuffs) {
+        var bf = p.activeBuffs[key];
+        if (!bf || now >= bf.expiresAt) {
+            delete p.activeBuffs[key];
+            anyExpired = true;
+            continue;
+        }
+        if (key === "damage") out.dmgMult *= (bf.mult || 1.35);
+        else if (key === "mining") out.miningMult *= (bf.mult || 1.55);
+        else if (key === "regen") { out.hpRegenMult *= (bf.mult || 3.2); out.manaRegenMult *= (bf.mult || 3.2); }
+        else if (key === "swift") { out.bonusSpd += (bf.spd || 0.75); out.staminaRegenMult *= 1.6; }
+        else if (key === "ironhide") { out.dmgReduction += (bf.dr || 0.25); out.bonusDef += 20; }
+    }
+    if (anyExpired && typeof syncPlayerDerivedStats === "function") {
+        syncPlayerDerivedStats(p);
+    }
+    return out;
+}
+
+function useConsumableItem(p, itemId, hotbarIdx) {
+    if (!p || !isConsumableItem(itemId)) return false;
+    var def = CONSUMABLE_ITEMS[itemId];
+    var consumed = false;
+
+    // If used from a specific hotbar slot, deduct from that exact slot first
+    if (typeof hotbarIdx === "number" && p.hotbarSlots && p.hotbarSlots[hotbarIdx] && p.hotbarSlots[hotbarIdx].id === itemId) {
+        p.hotbarSlots[hotbarIdx].qty = (p.hotbarSlots[hotbarIdx].qty || 1) - 1;
+        if (p.hotbarSlots[hotbarIdx].qty <= 0) p.hotbarSlots[hotbarIdx] = null;
+        consumed = true;
+    } else {
+        // Otherwise deduct 1 from hotbar first, then main inventory
+        var groups = [p.hotbarSlots, p.invSlots];
+        for (var g = 0; g < groups.length && !consumed; g++) {
+            var arr = groups[g];
+            if (!arr) continue;
+            for (var i = 0; i < arr.length; i++) {
+                if (arr[i] && arr[i].id === itemId) {
+                    arr[i].qty = (arr[i].qty || 1) - 1;
+                    if (arr[i].qty <= 0) arr[i] = null;
+                    consumed = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!consumed) return false;
+
+    var healMult = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(p).healBoostMult : 1;
+    if (def.effect === "heal") {
+        p.hp = constrain(p.hp + p.maxHp * def.pct * healMult, 0, p.maxHp);
+    } else if (def.effect === "mana") {
+        p.mana = constrain(p.mana + p.maxMana * def.pct * healMult, 0, p.maxMana);
+    } else if (def.durationSec > 0) {
+        if (!p.activeBuffs) p.activeBuffs = {};
+        p.activeBuffs[def.effect] = {
+            name: def.name,
+            color: def.color,
+            mult: def.mult,
+            spd: def.spd,
+            dr: def.dr,
+            expiresAt: Date.now() + def.durationSec * 1000
+        };
+    }
+
+    syncPlayerDerivedStats(p);
+    savePlayerInventoryState(p);
+    return true;
+}
+
+function applyRuneToEquipment(p, runeId, targetGroup, targetIndex) {
+    if (!p || !RUNE_DEFS[runeId]) return { ok: false, reason: "Invalid rune" };
+    var targetItem = null;
+    if (targetGroup === "armor") targetItem = p.armorSlots && p.armorSlots[targetIndex];
+    else if (targetGroup === "hotbar") targetItem = p.hotbarSlots && p.hotbarSlots[targetIndex];
+    else if (targetGroup === "inv") targetItem = p.invSlots && p.invSlots[targetIndex];
+
+    if (!targetItem || !canApplyRuneToItem(runeId, targetItem.id)) {
+        return { ok: false, reason: "Incompatible item for " + runeId };
+    }
+    var rd = RUNE_DEFS[runeId];
+    if (getInventoryItemCount(p, runeId) < 1) {
+        return { ok: false, reason: "You don't own " + runeId };
+    }
+    if (gems < rd.applyFee) {
+        return { ok: false, reason: "Need " + rd.applyFee + " Gems to imbue" };
+    }
+    var mats = {};
+    mats[runeId] = 1;
+    consumeInventoryResources(p, mats);
+    changeGems(-rd.applyFee);
+    targetItem.rune = runeId;
+    syncPlayerDerivedStats(p);
+    savePlayerInventoryState(p);
+    return { ok: true, item: targetItem };
 }
 
 function getAllPlayerSlotArrays(p) {
@@ -161,8 +381,9 @@ function savePlayerInventoryState(p) {
 function syncPlayerDerivedStats(p) {
     if (!p) return;
 
-    // 1. Sync legacy 4-slot hotbar string array so all original code works regardless of slot order
-    for (var i = 0; i < 4; i++) {
+    // 1. Sync 6-slot hotbar string array so all legacy & new code stays in lockstep
+    var hbLen = (p.hotbarSlots && p.hotbarSlots.length) || 6;
+    for (var i = 0; i < hbLen; i++) {
         p.inventory[i] = (p.hotbarSlots[i] && p.hotbarSlots[i].id) ? p.hotbarSlots[i].id : "none";
     }
 
@@ -176,7 +397,7 @@ function syncPlayerDerivedStats(p) {
         p.weponKnockback = st.kb;
     }
 
-    // 3. Recompute total armorPoint from the 3 armor slots + Tank skill bonuses
+    // 3. Recompute total armorPoint from the 3 armor slots + Tank skills + Ironhide potion buff
     var totalDef = 0;
     var slots = ["helmet", "chestplate", "leggings"];
     for (var s = 0; s < slots.length; s++) {
@@ -188,9 +409,10 @@ function syncPlayerDerivedStats(p) {
     if (typeof getPlayerSkillBonuses === "function") {
         totalDef += getPlayerSkillBonuses(p).bonusDefense;
     }
+    totalDef += getPlayerBuffBonuses(p).bonusDef;
     p.armorPoint = totalDef;
 
-    // 3b. Recompute skill-tree derived pools, speed, regen & spell unlocks
+    // 3b. Recompute skill-tree + rune + potion buff derived pools, speed, regen & spell unlocks
     if (typeof recomputePlayerSkillStats === "function") {
         recomputePlayerSkillStats(p);
     }
@@ -203,7 +425,7 @@ function syncPlayerDerivedStats(p) {
         if (!arr) continue;
         for (var idx = 0; idx < arr.length; idx++) {
             var item = arr[idx];
-            if (item && isStackableItem(item.id)) {
+            if (item && RESOURCE_ITEMS[item.id]) {
                 bagSummary[item.id] = (bagSummary[item.id] || 0) + (item.qty || 1);
             }
         }
@@ -262,13 +484,14 @@ function consumeInventoryResources(p, materials) {
     return true;
 }
 
-function addItemToPlayerInventory(p, itemId, qty, preferEquip) {
+function addItemToPlayerInventory(p, itemId, qty, preferEquip, preRune) {
     if (!p || !itemId) return false;
     var count = qty || 1;
 
-    // 1. Stackable resource: merge into existing stack in main grid or hotbar first
+    // 1. Stackable item (resources, runes, consumables): merge into existing stack first
     if (isStackableItem(itemId)) {
-        var groups = [p.invSlots, p.hotbarSlots];
+        // Consumables prefer hotbar if preferEquip is true!
+        var groups = (isConsumableItem(itemId) && preferEquip) ? [p.hotbarSlots, p.invSlots] : [p.invSlots, p.hotbarSlots];
         for (var g = 0; g < groups.length; g++) {
             for (var i = 0; i < groups[g].length; i++) {
                 if (groups[g][i] && groups[g][i].id === itemId) {
@@ -279,31 +502,27 @@ function addItemToPlayerInventory(p, itemId, qty, preferEquip) {
                 }
             }
         }
-        // Otherwise place into first empty main inventory slot (or hotbar fallback)
-        for (var i = 0; i < p.invSlots.length; i++) {
-            if (!p.invSlots[i]) {
-                p.invSlots[i] = { id: itemId, qty: count };
-                syncPlayerDerivedStats(p);
-                savePlayerInventoryState(p);
-                return true;
-            }
-        }
-        for (var i = 0; i < p.hotbarSlots.length; i++) {
-            if (!p.hotbarSlots[i]) {
-                p.hotbarSlots[i] = { id: itemId, qty: count };
-                syncPlayerDerivedStats(p);
-                savePlayerInventoryState(p);
-                return true;
+        for (var g = 0; g < groups.length; g++) {
+            for (var i = 0; i < groups[g].length; i++) {
+                if (!groups[g][i]) {
+                    groups[g][i] = { id: itemId, qty: count };
+                    syncPlayerDerivedStats(p);
+                    savePlayerInventoryState(p);
+                    return true;
+                }
             }
         }
         return false;
     }
 
+    var newObj = { id: itemId, qty: 1 };
+    if (preRune && RUNE_DEFS[preRune]) newObj.rune = preRune;
+
     // 2. Armor piece: if preferEquip and matching armor slot is empty, auto-equip directly!
     if (isArmorItem(itemId) && preferEquip) {
         var slotName = ARMOR_STATS[itemId].slot;
         if (!p.armorSlots[slotName]) {
-            p.armorSlots[slotName] = { id: itemId, qty: 1 };
+            p.armorSlots[slotName] = newObj;
             syncPlayerDerivedStats(p);
             savePlayerInventoryState(p);
             return true;
@@ -315,7 +534,7 @@ function addItemToPlayerInventory(p, itemId, qty, preferEquip) {
     for (var g = 0; g < targetOrder.length; g++) {
         for (var i = 0; i < targetOrder[g].length; i++) {
             if (!targetOrder[g][i]) {
-                targetOrder[g][i] = { id: itemId, qty: 1 };
+                targetOrder[g][i] = newObj;
                 syncPlayerDerivedStats(p);
                 savePlayerInventoryState(p);
                 return true;

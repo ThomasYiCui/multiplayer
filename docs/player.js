@@ -88,12 +88,14 @@ function Player() {
         this.bag = {};
     }
 
-    // Minecraft-style 4-slot Hotbar, 20-slot Main Grid, 3 Armor Slots, and Blacksmith Job
-    this.hotbarSlots = [null, null, null, null];
+    // Minecraft-style 6-slot Hotbar (Weapons, Tools, Ring & Usable Potions/Bandages!), 20-slot Main Grid, 3 Armor Slots
+    this.hotbarSlots = [null, null, null, null, null, null];
     try {
         var savedHb = JSON.parse(localStorage.getItem("hotbarSlots") || "null");
-        if(Array.isArray(savedHb) && savedHb.length === 4) {
-            this.hotbarSlots = savedHb;
+        if(Array.isArray(savedHb) && savedHb.length >= 4) {
+            for(var hi = 0; hi < 6; hi++) {
+                this.hotbarSlots[hi] = savedHb[hi] || null;
+            }
         } else {
             for(var hi = 0; hi < 4; hi++) {
                 this.hotbarSlots[hi] = (this.inventory[hi] && this.inventory[hi] !== "none") ? { id: this.inventory[hi], qty: 1 } : null;
@@ -104,6 +106,8 @@ function Player() {
             this.hotbarSlots[hi] = (this.inventory[hi] && this.inventory[hi] !== "none") ? { id: this.inventory[hi], qty: 1 } : null;
         }
     }
+    this.activeBuffs = {};
+    this.lightningArcs = [];
 
     this.invSlots = [];
     for(var iv = 0; iv < 20; iv++) this.invSlots.push(null);
@@ -508,6 +512,35 @@ function drawPlayerWeapon(px, py, pr, item, attacking, swingDir) {
         // Hand
         fill(255, 200, 155);
         ellipse(sx + cos(pr) * 35, sy + sin(pr) * 35, 10, 10, 0);
+    } else if(typeof CONSUMABLE_ITEMS !== "undefined" && CONSUMABLE_ITEMS[item]) {
+        // Holding a Bandage or Potion in your hand!
+        var cDef = CONSUMABLE_ITEMS[item];
+        var hx = px + cos(pr) * 32 - cam.x;
+        var hy = py + sin(pr) * 32 - cam.y;
+        if(cDef.kind === "bandage") {
+            fill(0, 0, 0);
+            rect(hx - 10, hy - 7, 20, 14);
+            fill(cDef.color[0], cDef.color[1], cDef.color[2]);
+            rect(hx - 8, hy - 5, 16, 10);
+            fill(cDef.accent[0], cDef.accent[1], cDef.accent[2]);
+            rect(hx - 4, hy - 1.5, 8, 3);
+            rect(hx - 1.5, hy - 4, 3, 8);
+        } else {
+            fill(0, 0, 0);
+            ellipse(hx, hy, 10, 10, 0);
+            fill(cDef.color[0], cDef.color[1], cDef.color[2]);
+            ellipse(hx, hy, 7.5, 7.5, 0);
+            fill(140, 92, 48);
+            rect(hx - 3, hy - 10, 6, 4);
+        }
+    } else if(typeof RUNE_DEFS !== "undefined" && RUNE_DEFS[item]) {
+        var rDef = RUNE_DEFS[item];
+        var hx = px + cos(pr) * 32 - cam.x;
+        var hy = py + sin(pr) * 32 - cam.y;
+        fill(0, 0, 0);
+        ellipse(hx, hy, 10, 10, 0);
+        fill(rDef.color[0], rDef.color[1], rDef.color[2]);
+        ellipse(hx, hy, 7, 7, 0);
     } else if(typeof RESOURCE_ITEMS !== "undefined" && RESOURCE_ITEMS[item]) {
         // Holding a resource block/ore in your hand (Minecraft-like!)
         var rc = RESOURCE_ITEMS[item].color;
@@ -555,8 +588,10 @@ Player.prototype.draw = function() {
     if(this.swingVel < 0.05) this.swingVel = 0;
     this.r = nextR;
 
-    var uiOpen = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen);
+    var uiOpen = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen) || (typeof mapOpen !== "undefined" && mapOpen);
     var skillB = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(this) : null;
+    var buffB = typeof getPlayerBuffBonuses === "function" ? getPlayerBuffBonuses(this) : null;
+    var runeB = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(this) : null;
 
     // Dodge in held WASD direction (or forward where facing if no movement key held) + i-frames
     // Locked behind Dodge Roll in the Stamina/Rogue Skill Tree!
@@ -625,6 +660,26 @@ Player.prototype.draw = function() {
     rect(this.x - cam.x - this.size, this.y - cam.y + this.size + 12, constrain((this.hp/this.maxHp), 0, 1) * (this.size * 2), 5)
     drawPlayerWeapon(player.x, player.y, player.r, this.inventory[this.selectedInventory], this.attacking, this.swingDir);
 
+    // Draw Lightning Rune chain arcs VFX
+    if(this.lightningArcs && this.lightningArcs.length > 0) {
+        for(var li = this.lightningArcs.length - 1; li >= 0; li--) {
+            var arcObj = this.lightningArcs[li];
+            var la = arcObj.life / 14;
+            strokeWeight(4);
+            stroke(255, 240, 90, la);
+            var mx = (arcObj.x1 + arcObj.x2) / 2 + arcObj.jx;
+            var my = (arcObj.y1 + arcObj.y2) / 2 + arcObj.jy;
+            line(arcObj.x1 - cam.x, arcObj.y1 - cam.y, mx - cam.x, my - cam.y);
+            line(mx - cam.x, my - cam.y, arcObj.x2 - cam.x, arcObj.y2 - cam.y);
+            strokeWeight(2);
+            stroke(255, 255, 230, la);
+            line(arcObj.x1 - cam.x, arcObj.y1 - cam.y, mx - cam.x, my - cam.y);
+            line(mx - cam.x, my - cam.y, arcObj.x2 - cam.x, arcObj.y2 - cam.y);
+            arcObj.life -= 1;
+            if(arcObj.life <= 0) this.lightningArcs.splice(li, 1);
+        }
+    }
+
     // Draw bouncy ground drops, transparent village walls/buildings, swaying tree canopies & chips OVER players but UNDER HUD!
     if(scene === "adventure" && typeof drawWorldForeground === "function") {
         drawWorldForeground();
@@ -633,23 +688,43 @@ Player.prototype.draw = function() {
         drawSupportHealRings();
     }
 
-    var healMult = skillB ? skillB.healBoostMult : 1;
+    // Quick-access Mana Potion & Bandage HUD buttons synced directly with real inventory items!
+    var manaPotCount = typeof getInventoryItemCount === "function" ? getInventoryItemCount(this, "Mana Potion") : manaPotionT1;
+    var bandageCount = typeof getInventoryItemCount === "function" ? getInventoryItemCount(this, "Bandage") : bandagesT1;
     button(20, canvas.height - 215, 55, 55, [100, 100, 100], function() {
-        if(manaPotionT1 > 0 && !uiOpen) {
-            player.mana += (player.maxMana * 0.25) * healMult;
-            manaPotionT1 -= 1;
-            player.mana = constrain(player.mana, -1, player.maxMana);
-            itemCoolDown = 100;
+        if(!uiOpen && itemCoolDown <= 0 && manaPotCount > 0 && typeof useConsumableItem === "function") {
+            useConsumableItem(player, "Mana Potion");
+            itemCoolDown = 70;
         }
-    }, [manaPotionT1 + " [M]", 20])
+    }, [manaPotCount + " [M]", 18]);
     button(90, canvas.height - 215, 55, 55, [100, 100, 100], function() {
-        if(bandagesT1 > 0 && !uiOpen) {
-            player.hp += (player.maxHp * 0.25) * healMult;
-            bandagesT1 -= 1;
-            player.hp = constrain(player.hp, -1, player.maxHp);
-            itemCoolDown = 100;
+        if(!uiOpen && itemCoolDown <= 0 && bandageCount > 0 && typeof useConsumableItem === "function") {
+            useConsumableItem(player, "Bandage");
+            itemCoolDown = 70;
         }
-    }, [bandagesT1 + " [B]", 20])
+    }, [bandageCount + " [B]", 18]);
+
+    // Active Timed Potion Buff Badges (clean compact pills above quick-use buttons)
+    if(this.activeBuffs) {
+        var bKeys = Object.keys(this.activeBuffs);
+        var bX = 20;
+        var bY = canvas.height - 252;
+        for(var bi = 0; bi < bKeys.length; bi++) {
+            var bfObj = this.activeBuffs[bKeys[bi]];
+            if(!bfObj) continue;
+            var remS = Math.max(0, Math.ceil((bfObj.expiresAt - nowMs) / 1000));
+            if(remS <= 0) continue;
+            var bLbl = bfObj.name.replace(" Potion", "") + " " + remS + "s";
+            fill(0, 0, 0, 0.72);
+            rect(bX - 2, bY - 2, 106, 26);
+            fill(bfObj.color[0], bfObj.color[1], bfObj.color[2], 0.9);
+            rect(bX, bY, 6, 22);
+            fill(245, 245, 250);
+            textAlign("left");
+            text(bLbl, bX + 12, bY + 16, 13);
+            bX += 114;
+        }
+    }
     fill(0, 0, 0);
     rect(12, canvas.height - 33, 206, 31)
     rect(12, canvas.height - 68, 206, 31);
@@ -708,8 +783,19 @@ Player.prototype.draw = function() {
     text(Math.round(Math.min(this.stamina, this.maxStamina)) + "/" + Math.round(this.maxStamina), 115, canvas.height - 45, 18);
     text(Math.round(Math.min(this.exp, expNeeded)) + "/" + Math.round(expNeeded), 115, canvas.height - 80, 18);
 
-    // Chopping / Mining mechanic: requires actual swing speed (no resting tool on node) + node i-frames!
+    // Use consumable (Potion or Bandage) directly from selected Hotbar slot on left-click!
     var activeItem = this.inventory[this.selectedInventory];
+    if(typeof isConsumableItem === "function" && isConsumableItem(activeItem) && clicked && !uiOpen && itemCoolDown <= 0) {
+        // Avoid consuming when clicking a hotbar slot or HUD button in the right corner
+        var overHotbar = mouseX >= canvas.width - 215 && mouseY >= canvas.height - 340;
+        var overTopBtns = mouseX >= canvas.width - 120 && mouseY <= 220;
+        if(!overHotbar && !overTopBtns && useConsumableItem(this, activeItem, this.selectedInventory)) {
+            itemCoolDown = 55;
+            if(typeof buy !== "undefined" && buy && buy.play) { try { buy.play(); } catch(e) {} }
+        }
+    }
+
+    // Chopping / Mining mechanic: requires actual swing speed (no resting tool on node) + node i-frames!
     var activeTool = typeof TOOL_STATS !== "undefined" ? TOOL_STATS[activeItem] : null;
     if(activeTool && typeof worldNodes !== "undefined" && scene === "adventure" && !uiOpen && this.stamina >= 1) {
         var toolPoints = [38, 56, 74, 88];
@@ -751,13 +837,14 @@ Player.prototype.draw = function() {
         if(hitNode && nowGather >= (hitNode.invulnUntil || 0) && swingingEnough) {
             var effectiveVel = Math.max(this.swingVel, clicked ? 6.5 : 0);
             var swingScale = constrain(effectiveVel / 8.0, 0.35, 2.2);
-            var gatherDmg = Math.max(2, Math.round(activeTool.power * swingScale));
+            var harvestMult = (runeB ? runeB.harvestPowerMult : 1) * (buffB ? buffB.miningMult : 1);
+            var gatherDmg = Math.max(2, Math.round(activeTool.power * swingScale * harvestMult));
             // Cap single-hit damage so starter tools never 1-shot trees or rocks
-            gatherDmg = Math.min(gatherDmg, Math.round(hitNode.maxHp * 0.45));
+            gatherDmg = Math.min(gatherDmg, Math.round(hitNode.maxHp * 0.48));
             hitNode.hp -= gatherDmg;
             if(typeof hitNode.triggerHitPop === "function") hitNode.triggerHitPop(1.0);
             else { hitNode.hitFlash = 8; hitNode.shake = 9; }
-            hitNode.invulnUntil = nowGather + 260;
+            hitNode.invulnUntil = nowGather + (buffB && buffB.miningMult > 1 ? 185 : 260);
             hitNode._lastLocalHitAt = nowGather;
 
             var pal = typeof NODE_PALETTES !== "undefined" && NODE_PALETTES[hitNode.kind];
@@ -776,8 +863,9 @@ Player.prototype.draw = function() {
                 if(typeof spawnChipBurst === "function" && pal) {
                     spawnChipBurst(hitNode.x, hitNode.y - 16, pal.chip, 10, 6);
                 }
+                var dropBonus = (runeB && runeB.harvestBonusDropChance > 0 && Math.random() < runeB.harvestBonusDropChance) ? 1 : 0;
                 if(typeof spawnDroppedItems === "function") {
-                    spawnDroppedItems(hitNode.x, hitNode.y, hitNode.dropItem, hitNode.dropQty, true);
+                    spawnDroppedItems(hitNode.x, hitNode.y, hitNode.dropItem, hitNode.dropQty + dropBonus, true);
                 }
             }
         } else if(wrongKindNode && swingingEnough && (Date.now() - wrongToolNoticeAt) > 1800) {
@@ -877,30 +965,31 @@ Player.prototype.draw = function() {
     }
     fill(0, 0, 0, 0.5);
     var prevSel = this.selectedInventory;
-    for(var i = 0; i < 4; i+=1) {
-        var slotX = canvas.width - 210;
-        var slotY = canvas.height - 60 - i * 60;
-        var slotHover = mouseX >= slotX && mouseX <= slotX + 200 && mouseY >= slotY && mouseY <= slotY + 50;
+    var hbCount = (this.hotbarSlots && this.hotbarSlots.length) || 6;
+    for(var i = 0; i < hbCount; i+=1) {
+        var slotX = canvas.width - 216;
+        var slotY = canvas.height - 52 - i * 50;
+        var slotHover = mouseX >= slotX && mouseX <= slotX + 206 && mouseY >= slotY && mouseY <= slotY + 44;
         if(slotHover && clicked && !uiOpen) {
             this.selectedInventory = i;
         }
         if(this.selectedInventory !== i) {
-            fill(0, 0, 0, slotHover ? 0.32 : 0.2);
+            fill(0, 0, 0, slotHover ? 0.34 : 0.22);
         } else {
-            fill(0, 0, 0, 0.45);
+            fill(0, 0, 0, 0.5);
         }
         if(!uiOpen && keys[49 + i]) {
             this.selectedInventory = i;
         }
-        rect(slotX, slotY, 200, 50);
+        rect(slotX, slotY, 206, 44);
         var hbObj = this.hotbarSlots && this.hotbarSlots[i];
         if(hbObj && typeof drawItemIcon === "function") {
-            drawItemIcon(slotX + 6, slotY + 7, 36, hbObj.id);
+            drawItemIcon(slotX + 5, slotY + 4, 36, hbObj.id, hbObj.rune);
         }
-        textAlign("left")
+        textAlign("left");
         fill(255, 255, 255);
         var hbText = hbObj ? (hbObj.id + (hbObj.qty > 1 ? " x" + hbObj.qty : "")) : "empty";
-        text((i + 1) + ". " + hbText, slotX + 48, canvas.height - 26 - i * 60, 15)
+        text((i + 1) + ". " + hbText, slotX + 45, slotY + 27, 14);
     }
     if(this.selectedInventory !== prevSel && typeof syncPlayerDerivedStats === "function") {
         syncPlayerDerivedStats(this);
