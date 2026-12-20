@@ -110,15 +110,11 @@ RemotePlayer.prototype.draw = function() {
         drawPlayerWeapon(this.x, this.y, this.r, this.weapon, this.attacking, this.swingDir);
     }
 
-    // Teammate name & level tag above head
-    ctx.font = "14px Arial";
+    // Teammate name & level cleanly below health bar (plain 1.0 text, no dark box background)
     textAlign("center");
     let label = this.name + " (Lv." + round(this.upgrades) + ")";
-    let tw = ctx.measureText(label).width;
-    fill(0, 0, 0, 0.55);
-    rect(sx - tw / 2 - 5, sy - this.size - 26, tw + 10, 18);
-    fill(255, 255, 255);
-    text(label, sx, sy - this.size - 12, 14);
+    fill(0, 0, 0);
+    text(label, sx, sy + this.size + 34, 15);
 };
 
 (function() {
