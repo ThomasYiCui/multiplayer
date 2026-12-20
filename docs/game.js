@@ -163,11 +163,18 @@ function runDungeon() {
           }
       }
       if(dNpcs[i].hp <= 0) {
+          var deadD = dNpcs[i];
+          if(typeof spawnEnemyDeathBurst === "function") {
+              spawnEnemyDeathBurst(deadD.x, deadD.y, deadD.team === "ally" ? [65, 165, 245] : [225, 78, 62], deadD.size || 24);
+          }
           if(!online) {
               var luckM = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(player).luckGemMult : 1;
-              changeGems(Math.round(dNpcs[i].gems * luckM));
-              if(dNpcs[i].team === "enemy") {
-                  player.exp += dNpcs[i].exp;
+              changeGems(Math.round(deadD.gems * luckM));
+              if(typeof GameSFX !== "undefined") GameSFX.playGem();
+              if(deadD.team === "enemy") {
+                  player.exp += deadD.exp;
+                  if(typeof spawnEnemyLootDrop === "function") spawnEnemyLootDrop(deadD.x, deadD.y, deadD.type, deadD.team);
+                  if(typeof recordGameEvent === "function") recordGameEvent("kill", deadD.type);
               }
           }
           dNpcs.splice(i, 1);
@@ -199,8 +206,14 @@ function runDungeon() {
   if(typeof drawNpcHealRings === "function") {
       drawNpcHealRings();
   }
+  if(typeof updateAndDrawCombatVfx === "function") {
+      updateAndDrawCombatVfx();
+  }
   if(window.mp) {
       window.mp.drawRemotePlayers(scene);
+  }
+  if(typeof drawWorldSpeechBubbles === "function") {
+      drawWorldSpeechBubbles();
   }
   player.draw();
   cam = {
@@ -215,6 +228,8 @@ function runDungeon() {
       popUps.push(new popUp("Dungeon Cleared [+" + rew.gems + " Gems]", canvas.width/2 - random(-canvas.width/6, canvas.width/6), canvas.height/2 + random(-canvas.height/6, canvas.height/6), 44, 280));
       changeGems(rew.gems);
       player.exp += rew.exp;
+      if(typeof recordGameEvent === "function") recordGameEvent("dungeon_clear", scene);
+      if(typeof GameSFX !== "undefined") GameSFX.playAchievement();
       scene = "adventure";
       dNpcs = [];
       grass = [];
@@ -276,6 +291,9 @@ function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     fill(46, 135, 30)
     rect(0, 0, canvas.width, canvas.height)
+    var _shk = (typeof getScreenShakeOffset === "function" && (scene === "adventure" || scene.indexOf("Dungeon") !== -1)) ? getScreenShakeOffset() : { x: 0, y: 0 };
+    cam.x += _shk.x;
+    cam.y += _shk.y;
     switch(scene) {
         case "adventure":
             setting();
@@ -359,9 +377,18 @@ function draw() {
                     }
                 }
                 if(npcs[i].hp <= 0) {
+                    var deadA = npcs[i];
+                    if(typeof spawnEnemyDeathBurst === "function") {
+                        spawnEnemyDeathBurst(deadA.x, deadA.y, deadA.team === "ally" ? [65, 165, 245] : [225, 78, 62], deadA.size || 24);
+                    }
                     if(!isOnlineAdv) {
                         var luckAdv = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(player).luckGemMult : 1;
-                        changeGems(Math.round(npcs[i].gems * luckAdv));
+                        changeGems(Math.round(deadA.gems * luckAdv));
+                        if(typeof GameSFX !== "undefined") GameSFX.playGem();
+                        if(deadA.team === "enemy") {
+                            if(typeof spawnEnemyLootDrop === "function") spawnEnemyLootDrop(deadA.x, deadA.y, deadA.type, deadA.team);
+                            if(typeof recordGameEvent === "function") recordGameEvent("kill", deadA.type);
+                        }
                         if(quest[5] === "6" && quest[7] === "S" && quest[8] == "l" && quest[9] == "i" && npcs[i].type === "Slime Lv. 1") {
                             slimesKilled+=1;
                             quest = "Kill 6 Slimes || " + slimesKilled + "/" + 6
@@ -412,8 +439,23 @@ function draw() {
             if(typeof drawNpcHealRings === "function") {
                 drawNpcHealRings();
             }
+            if(typeof updateAndDrawCombatVfx === "function") {
+                updateAndDrawCombatVfx();
+            }
+            if(typeof updateAndDrawCampfireHealing === "function") {
+                updateAndDrawCampfireHealing();
+            }
             if(window.mp) {
                 window.mp.drawRemotePlayers(scene);
+            }
+            if(typeof drawWorldSpeechBubbles === "function") {
+                drawWorldSpeechBubbles();
+            }
+            if(typeof updateAndDrawAtmosphere === "function") {
+                updateAndDrawAtmosphere();
+            }
+            if(typeof updateExplorerProgress === "function") {
+                updateExplorerProgress();
             }
             player.draw();
             textAlign("center");
@@ -538,6 +580,8 @@ function draw() {
             }
         break;
     }
+    cam.x -= _shk.x;
+    cam.y -= _shk.y;
     if(scene == "spellbook") {
         if((typeof spellEquipPopupOpen === "undefined" || !spellEquipPopupOpen) && !skillTreeOpen) {
             button(canvas.width - 110, 10, 100, 44, [100, 100, 100], function() {
@@ -548,7 +592,8 @@ function draw() {
     } else {
         var inPlayableScene = (scene === "adventure" || scene === "Desert Dungeon" || scene === "Snow Dungeon" || scene === "Elf Dungeon" || scene === "Molten Dungeon");
         var isMapOpenNow = typeof mapOpen !== "undefined" && mapOpen;
-        if(inPlayableScene && !inventoryOpen && !skillTreeOpen && !isMapOpenNow) {
+        var isSocialBlock = typeof isSocialModalBlocking === "function" && isSocialModalBlocking();
+        if(inPlayableScene && !inventoryOpen && !skillTreeOpen && !isMapOpenNow && !isSocialBlock) {
             button(canvas.width - 110, 10, 100, 46, [100, 100, 100], function() {
                 if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
                 inventoryOpen = false;
@@ -578,7 +623,28 @@ function draw() {
                     mapOpen = !mapOpen;
                 }, ["Map [Tab]", 14]);
             }
+            if(typeof drawJournalOverlay === "function") {
+                var bountyReady = typeof hasClaimableBounty === "function" && hasClaimableBounty();
+                button(canvas.width - 110, 214, 100, 38, bountyReady ? [186, 128, 32] : [86, 78, 108], function() {
+                    if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
+                    inventoryOpen = false;
+                    skillTreeOpen = false;
+                    if(typeof mapOpen !== "undefined") mapOpen = false;
+                    journalOpen = !journalOpen;
+                }, [bountyReady ? "Bounties (!)" : "Bounties [J]", 13]);
+            }
+            if(typeof GameSFX !== "undefined") {
+                button(canvas.width - 110, 262, 100, 32, GameSFX.muted ? [112, 52, 52] : [64, 88, 74], function() {
+                    GameSFX.toggleMute();
+                }, [GameSFX.muted ? "SFX: OFF" : "SFX: ON [V]", 12]);
+            }
         }
+    }
+    if(typeof drawCornerMinimap === "function") {
+        drawCornerMinimap();
+    }
+    if(typeof drawTimeOfDayBadge === "function") {
+        drawTimeOfDayBadge();
     }
     if(typeof drawPoiBanner === "function") {
         drawPoiBanner();
@@ -591,6 +657,9 @@ function draw() {
     }
     if(typeof drawWorldMapOverlay === "function") {
         drawWorldMapOverlay();
+    }
+    if(typeof drawSocialHudAndOverlays === "function") {
+        drawSocialHudAndOverlays();
     }
     var hideCornerHud = (scene === "swordShop" || scene === "spellbook" || scene === "shop" || scene === "enchant");
     if(window.mp) {
@@ -621,7 +690,7 @@ function draw() {
             }
         }
     }
-    var mapBlocked = typeof mapOpen !== "undefined" && mapOpen;
+    var mapBlocked = (typeof mapOpen !== "undefined" && mapOpen) || (typeof isSocialModalBlocking === "function" && isSocialModalBlocking());
     if(!inventoryOpen && !skillTreeOpen && !mapBlocked && keys[77] && itemCoolDown <= 0) {
         if(typeof useConsumableItem === "function" && useConsumableItem(player, "Mana Potion")) {
             itemCoolDown = 70;

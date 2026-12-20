@@ -576,6 +576,7 @@ Player.prototype.draw = function() {
     var nowMs = Date.now();
     var aimDt = Math.min(0.05, Math.max(0.004, (nowMs - this._lastAimTime) / 1000));
     this._lastAimTime = nowMs;
+    var prevAimR = this.r;
     var nextR = atan2((this.y - cam.y) - mouseY, (this.x - cam.x) - mouseX) + Math.PI;
     var signedDiff = nextR - this.r;
     while(signedDiff > Math.PI) signedDiff -= Math.PI * 2;
@@ -588,7 +589,11 @@ Player.prototype.draw = function() {
     if(this.swingVel < 0.05) this.swingVel = 0;
     this.r = nextR;
 
-    var uiOpen = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen) || (typeof mapOpen !== "undefined" && mapOpen);
+    var uiOpen = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen) || (typeof mapOpen !== "undefined" && mapOpen) || (typeof isSocialModalBlocking === "function" && isSocialModalBlocking());
+    if(!uiOpen && Math.abs(signedDiff) > 0.16 && typeof spawnSlashTrail === "function" && typeof SWORD_STATS !== "undefined") {
+        var heldSw = SWORD_STATS[this.inventory[this.selectedInventory]];
+        if(heldSw) spawnSlashTrail(this.x, this.y, nextR, prevAimR, heldSw.len || 105, heldSw.bladeCol);
+    }
     var skillB = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(this) : null;
     var buffB = typeof getPlayerBuffBonuses === "function" ? getPlayerBuffBonuses(this) : null;
     var runeB = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(this) : null;
@@ -604,13 +609,17 @@ Player.prototype.draw = function() {
         this.aY = sin(dashAngle) * 20;
         this.dashCool = skillB.dodgeCooldown || 250;
         this.invulnFrames = skillB.dodgeIframes || 45;
+        if(typeof GameSFX !== "undefined") GameSFX.playDodge();
     }
     // Support Heal Pulse ([H] key) from Mage/Support Skill Tree
     if(!uiOpen && skillB && skillB.canSupportHeal && keys[72] && nowMs >= (this.supportHealCoolUntil || 0) && this.mana >= 35) {
         this.mana -= 35;
         this.supportHealCoolUntil = nowMs + 5000;
         var hPct = skillB.supportHealPct || 0.25;
-        this.hp = constrain(this.hp + this.maxHp * hPct, 0, this.maxHp);
+        var healAmount = this.maxHp * hPct;
+        this.hp = constrain(this.hp + healAmount, 0, this.maxHp);
+        if(typeof GameSFX !== "undefined") GameSFX.playHeal();
+        if(typeof spawnDamageNumber === "function") spawnDamageNumber(this.x, this.y - 26, Math.round(healAmount), "heal");
         if(typeof spawnSupportHealRing === "function") spawnSupportHealRing(this.x, this.y, 320);
         if(window.mp) window.mp.sendSupportHeal(scene, 320, hPct);
     }
@@ -787,8 +796,8 @@ Player.prototype.draw = function() {
     var activeItem = this.inventory[this.selectedInventory];
     if(typeof isConsumableItem === "function" && isConsumableItem(activeItem) && clicked && !uiOpen && itemCoolDown <= 0) {
         // Avoid consuming when clicking a hotbar slot or HUD button in the right corner
-        var overHotbar = mouseX >= canvas.width - 215 && mouseY >= canvas.height - 340;
-        var overTopBtns = mouseX >= canvas.width - 120 && mouseY <= 220;
+        var overHotbar = mouseX >= canvas.width - 220 && mouseY >= canvas.height - 355;
+        var overTopBtns = mouseX >= canvas.width - 260 && mouseY <= 305;
         if(!overHotbar && !overTopBtns && useConsumableItem(this, activeItem, this.selectedInventory)) {
             itemCoolDown = 55;
             if(typeof buy !== "undefined" && buy && buy.play) { try { buy.play(); } catch(e) {} }
@@ -855,6 +864,10 @@ Player.prototype.draw = function() {
                 }
             }
 
+            if(typeof GameSFX !== "undefined") {
+                if(activeTool.kind === "axe") GameSFX.playChop();
+                else GameSFX.playMine();
+            }
             if(window.mp && window.mp.isOnline()) {
                 window.mp.reportNodeHit(hitNode, gatherDmg);
             } else if(hitNode.hp <= 0) {
@@ -864,6 +877,7 @@ Player.prototype.draw = function() {
                     spawnChipBurst(hitNode.x, hitNode.y - 16, pal.chip, 10, 6);
                 }
                 var dropBonus = (runeB && runeB.harvestBonusDropChance > 0 && Math.random() < runeB.harvestBonusDropChance) ? 1 : 0;
+                if(typeof recordGameEvent === "function") recordGameEvent("gather", hitNode.dropItem, hitNode.dropQty + dropBonus);
                 if(typeof spawnDroppedItems === "function") {
                     spawnDroppedItems(hitNode.x, hitNode.y, hitNode.dropItem, hitNode.dropQty + dropBonus, true);
                 }
@@ -1008,6 +1022,7 @@ Player.prototype.draw = function() {
         this.stamina = this.maxStamina;
         this.hp = this.maxHp;
         if(typeof savePlayerSkillState === "function") savePlayerSkillState(this);
+        if(typeof GameSFX !== "undefined") GameSFX.playLevelUp();
         popUps.push(new popUp("Level Up! +1 Skill Point [K]", canvas.width / 2, canvas.height / 4, 28, 200));
     }
     if(!uiOpen) {

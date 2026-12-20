@@ -938,6 +938,7 @@
 
         function pushBossTelegraphs(list) {
             if (!Array.isArray(list)) return;
+            if (list.length > 0 && typeof GameSFX !== "undefined") GameSFX.playBossWarn();
             var now = Date.now();
             for (var i = 0; i < list.length; i++) {
                 var tg = Object.assign({}, list[i]);
@@ -1019,6 +1020,8 @@
                     tg.detonated = true;
                     tg.flashEndAt = now + 220;
                     spawnTelegraphBurst(tg);
+                    if (typeof GameSFX !== "undefined") GameSFX.playBossBoom();
+                    if (typeof addScreenShake === "function") addScreenShake(7.5, 200);
 
                     // Hit check local player (fully dodgeable with Shift i-frames!)
                     if (typeof player !== "undefined" && player && (!player.invulnFrames || player.invulnFrames <= 0)) {
@@ -1030,7 +1033,9 @@
                             var dr = 1 - totalDr;
                             var kbScale = sb ? sb.kbTakenMult : 1;
                             var afterArmor = Math.max(tg.dmg * 0.14, tg.dmg - (player.armorPoint || 0));
-                            player.hp -= Math.max(2, Math.round(afterArmor * dr));
+                            var bossDealt = Math.max(2, Math.round(afterArmor * dr));
+                            player.hp -= bossDealt;
+                            if (typeof spawnDamageNumber === "function") spawnDamageNumber(player.x, player.y - 24, bossDealt, "player_hit");
                             var pushAng = Math.atan2(player.y - tg.y, player.x - tg.x);
                             player.aX = Math.cos(pushAng) * (tg.kb || 14) * kbScale;
                             player.aY = Math.sin(pushAng) * (tg.kb || 14) * kbScale;
@@ -1403,7 +1408,10 @@
             // 8. Run Entities, Projectiles, Remote Players & Local Player
             runDungeon();
 
-            // 9. Chip bursts inside dungeons (pot breaks, boss telegraph impacts!)
+            // 9. Chip bursts & physical boss loot drops inside dungeons!
+            if (typeof updateAndDrawDungeonDrops === "function") {
+                updateAndDrawDungeonDrops();
+            }
             if (typeof chipParticles !== "undefined") {
                 for (var i = chipParticles.length - 1; i >= 0; i--) {
                     chipParticles[i].update();

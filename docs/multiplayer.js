@@ -511,6 +511,9 @@ RemotePlayer.prototype.draw = function() {
                         var rbNode = getPlayerRuneBonuses(player);
                         if (rbNode.harvestBonusDropChance > 0 && Math.random() < rbNode.harvestBonusDropChance) bonusDrop = 1;
                     }
+                    if (participated && typeof recordGameEvent === "function") {
+                        recordGameEvent("gather", json.dropItem, (json.dropQty || 1) + bonusDrop);
+                    }
                     if (typeof spawnDroppedItems === "function") {
                         spawnDroppedItems(dropX, dropY, json.dropItem, (json.dropQty || 1) + bonusDrop, participated);
                     } else if (participated && typeof addResourceToBag === "function") {
@@ -659,8 +662,18 @@ RemotePlayer.prototype.draw = function() {
 
                     const arr = getNpcArrayForScene(json.scene || "adventure");
                     const idx = findNpcIndex(arr, json.id);
+                    let deadX = typeof player !== "undefined" ? player.x : 0;
+                    let deadY = typeof player !== "undefined" ? player.y : 0;
+                    let deadSize = 24;
                     if (idx !== -1) {
+                        deadX = arr[idx].x;
+                        deadY = arr[idx].y;
+                        deadSize = arr[idx].size || 24;
                         arr.splice(idx, 1);
+                    }
+
+                    if (typeof spawnEnemyDeathBurst === "function") {
+                        spawnEnemyDeathBurst(deadX, deadY, json.team === "ally" ? [65, 165, 245] : [225, 78, 62], deadSize);
                     }
 
                     const participated =
@@ -669,13 +682,41 @@ RemotePlayer.prototype.draw = function() {
 
                     if (participated && typeof player !== "undefined" && player) {
                         var luckMult = typeof getPlayerRuneBonuses === "function" ? getPlayerRuneBonuses(player).luckGemMult : 1;
-                        if (json.gems) changeGems(Math.round(json.gems * luckMult));
+                        if (json.gems) {
+                            changeGems(Math.round(json.gems * luckMult));
+                            if (typeof GameSFX !== "undefined") GameSFX.playGem();
+                        }
                         if (json.team === "enemy" && json.exp) {
                             player.exp += json.exp;
+                        }
+                        if (typeof spawnEnemyLootDrop === "function") {
+                            spawnEnemyLootDrop(deadX, deadY, json.npcType, json.team);
+                        }
+                        if (typeof recordGameEvent === "function" && json.team === "enemy") {
+                            recordGameEvent("kill", json.npcType);
                         }
                         if (json.scene === "adventure") {
                             handleQuestKill(json.npcType);
                         }
+                    }
+                    break;
+                }
+
+                case "chat_msg": {
+                    if (json.senderId === net.clientId) break;
+                    if (typeof handleIncomingChatPacket === "function") {
+                        handleIncomingChatPacket(json);
+                    }
+                    break;
+                }
+
+                case "trade_invite":
+                case "trade_open":
+                case "trade_update":
+                case "trade_complete":
+                case "trade_cancel": {
+                    if (typeof handleIncomingTradePacket === "function") {
+                        handleIncomingTradePacket(json);
                     }
                     break;
                 }
@@ -693,6 +734,8 @@ RemotePlayer.prototype.draw = function() {
                         ));
                         changeGems(json.gems);
                         player.exp += json.exp;
+                        if (typeof recordGameEvent === "function") recordGameEvent("dungeon_clear", json.dungeon);
+                        if (typeof GameSFX !== "undefined") GameSFX.playAchievement();
                         scene = "adventure";
                         dNpcs = [];
                         grass = [];
@@ -849,6 +892,20 @@ RemotePlayer.prototype.draw = function() {
                 radius: radius,
                 pct: pct
             });
+        },
+
+        sendChat: function(text, isEmote) {
+            if (!net || !net.connected || !text) return;
+            net.send_packet({
+                type: "chat_msg",
+                text: String(text).slice(0, 140),
+                isEmote: Boolean(isEmote)
+            });
+        },
+
+        sendTrade: function(payload) {
+            if (!net || !net.connected || !payload || !payload.type) return;
+            net.send_packet(payload);
         },
 
         reportEnemyHit: function(enemy, currentScene, dmg, kbX, kbY, effects) {

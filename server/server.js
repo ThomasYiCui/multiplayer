@@ -1069,7 +1069,27 @@ server.on_connect((client) => {
     });
 });
 
+const activeTrades = new Map(); // tradeId -> { id, aId, bId, aOffer, bOffer, aReady, bReady }
+
+function findTradeForPlayer(clientId) {
+    for (const tr of activeTrades.values()) {
+        if (tr.aId === clientId || tr.bId === clientId) return tr;
+    }
+    return null;
+}
+
+function cancelTradeForPlayer(clientId, reason) {
+    const tr = findTradeForPlayer(clientId);
+    if (!tr) return;
+    activeTrades.delete(tr.id);
+    const ca = server.get_client(tr.aId);
+    const cb = server.get_client(tr.bId);
+    if (ca) ca.send_packet({ type: 'trade_cancel', reason: reason || 'Trade cancelled' });
+    if (cb) cb.send_packet({ type: 'trade_cancel', reason: reason || 'Trade cancelled' });
+}
+
 server.on_disconnect((client) => {
+    cancelTradeForPlayer(client.id, 'Partner disconnected');
     players.delete(client.id);
     cleanupEmptyDungeons();
     server.broadcast({
@@ -1363,18 +1383,80 @@ server.on_recieve((json, client, reply) => {
         return;
     }
 
-    if (json.type === 'chat') {
-        const text = typeof json.text === 'string' ? json.text.trim().slice(0, 500) : '';
+    if (json.type === 'chat' || json.type === 'chat_msg') {
+        const text = typeof json.text === 'string' ? json.text.trim().slice(0, 140) : '';
         if (!text) return;
         server.broadcast({
-            type: 'chat',
+            type: 'chat_msg',
             id: `msg_${nextMessageId++}`,
             senderId: client.id,
             senderName: client.name,
             senderColor: client.color,
             text,
+            isEmote: Boolean(json.isEmote),
             timestamp: Date.now()
         });
+        return;
+    }
+
+    // 7. Player-to-Player Co-op Trading (supports direct social.js packets: trade_invite/open/update/complete/cancel)
+    if (json.type === 'trade_invite' || json.type === 'trade_open' || json.type === 'trade_update' || json.type === 'trade_complete' || json.type === 'trade_cancel') {
+        const targetId = json.targetId;
+        const targetClient = targetId ? server.get_client(targetId) : null;
+        if (json.type === 'trade_invite') {
+            if (!targetClient || targetId === client.id) return;
+            if (findTradeForPlayer(client.id) || findTradeForPlayer(targetId)) {
+                client.send_packet({ type: 'trade_cancel', fromId: targetId, reason: 'Already trading' });
+                return;
+            }
+            targetClient.send_packet({ type: 'trade_invite', fromId: client.id, fromName: client.name });
+            return;
+        }
+        if (json.type === 'trade_open') {
+            if (!targetClient || targetId === client.id) return;
+            if (!findTradeForPlayer(client.id)) {
+                const tid = `tr_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+                activeTrades.set(tid, { id: tid, aId: targetId, bId: client.id, aOffer: { gems: 0, items: [] }, bOffer: { gems: 0, items: [] }, aReady: false, bReady: false });
+            }
+            targetClient.send_packet({ type: 'trade_open', fromId: client.id, fromName: client.name });
+            return;
+        }
+        if (json.type === 'trade_cancel') {
+            const tr = findTradeForPlayer(client.id);
+            if (tr) activeTrades.delete(tr.id);
+            if (targetClient) {
+                targetClient.send_packet({ type: 'trade_cancel', fromId: client.id, reason: String(json.reason || `${client.name} cancelled`).slice(0, 60) });
+            }
+            return;
+        }
+        if (json.type === 'trade_update') {
+            const tr = findTradeForPlayer(client.id);
+            const cleanGems = Math.max(0, Math.min(10000000, Math.floor(Number(json.offer && json.offer.gems) || 0)));
+            const rawItems = (json.offer && Array.isArray(json.offer.items)) ? json.offer.items.slice(0, 6) : [];
+            const cleanItems = rawItems.map(it => ({
+                id: String(it.id || '').slice(0, 40),
+                qty: Math.max(1, Math.min(999, Math.floor(Number(it.qty) || 1))),
+                rune: it.rune ? String(it.rune).slice(0, 40) : undefined
+            })).filter(it => it.id);
+            const cleanOffer = { gems: cleanGems, items: cleanItems };
+            if (tr) {
+                const isA = tr.aId === client.id;
+                if (isA) { tr.aOffer = cleanOffer; tr.aReady = Boolean(json.ready); }
+                else { tr.bOffer = cleanOffer; tr.bReady = Boolean(json.ready); }
+            }
+            if (targetClient) {
+                targetClient.send_packet({ type: 'trade_update', fromId: client.id, fromName: client.name, offer: cleanOffer, ready: Boolean(json.ready) });
+            }
+            return;
+        }
+        if (json.type === 'trade_complete') {
+            const tr = findTradeForPlayer(client.id);
+            if (tr) activeTrades.delete(tr.id);
+            if (targetClient) {
+                targetClient.send_packet({ type: 'trade_complete', fromId: client.id, fromName: client.name, offer: json.offer || (tr ? (tr.aId === client.id ? tr.aOffer : tr.bOffer) : undefined) });
+            }
+            return;
+        }
         return;
     }
 

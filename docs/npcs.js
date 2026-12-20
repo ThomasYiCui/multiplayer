@@ -681,7 +681,7 @@ npc.prototype.update = function() {
 
     var online = window.mp && window.mp.isOnline();
     var nowSword = Date.now();
-    var uiBlocked = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen) || (typeof mapOpen !== "undefined" && mapOpen);
+    var uiBlocked = (typeof inventoryOpen !== "undefined" && inventoryOpen) || (typeof skillTreeOpen !== "undefined" && skillTreeOpen) || (typeof mapOpen !== "undefined" && mapOpen) || (typeof isSocialModalBlocking === "function" && isSocialModalBlocking());
     var swordSwinging = (player.swingVel >= 1.6 || clicked);
     var holdingSword = typeof isSwordItem === "function" ? isSwordItem(player.inventory[player.selectedInventory]) : (player.selectedInventory === 0);
     var skillB = typeof getPlayerSkillBonuses === "function" ? getPlayerSkillBonuses(player) : null;
@@ -709,7 +709,11 @@ npc.prototype.update = function() {
                 // Enchant Rune combat procs (Lifesteal, Flame, Lightning Chain!)
                 var hitEffects = [];
                 if (runeB && runeB.lifestealPct > 0) {
-                    player.hp = constrain(player.hp + dmg * runeB.lifestealPct, 0, player.maxHp);
+                    var lsHeal = dmg * runeB.lifestealPct;
+                    player.hp = constrain(player.hp + lsHeal, 0, player.maxHp);
+                    if (typeof spawnDamageNumber === "function" && lsHeal >= 1) {
+                        spawnDamageNumber(player.x, player.y - 24, Math.round(lsHeal), "heal");
+                    }
                 }
                 if (runeB && runeB.flameOnHit) {
                     var burnTick = Math.max(0.35, dmg * 0.015);
@@ -719,6 +723,10 @@ npc.prototype.update = function() {
                 if (runeB && runeB.lightningChance > 0 && Math.random() < runeB.lightningChance) {
                     var shockDmg = dmg * 0.45;
                     dmg += shockDmg;
+                    if (typeof GameSFX !== "undefined") GameSFX.playLightning();
+                    if (typeof spawnDamageNumber === "function") {
+                        spawnDamageNumber(this.x + 12, this.y - this.size - 16, Math.round(shockDmg), "lightning");
+                    }
                     if (player.lightningArcs) {
                         player.lightningArcs.push({ x1: player.x, y1: player.y, x2: this.x, y2: this.y, jx: random(-22, 22), jy: random(-22, 22), life: 14 });
                     }
@@ -729,6 +737,9 @@ npc.prototype.update = function() {
                         if (other && other !== this && other.team === "enemy" && other.hp > 0 && dist(this.x, this.y, other.x, other.y) < 280) {
                             other.hp -= shockDmg;
                             other.hitFlash = 8;
+                            if (typeof spawnDamageNumber === "function") {
+                                spawnDamageNumber(other.x, other.y - other.size - 10, Math.round(shockDmg), "lightning");
+                            }
                             if (player.lightningArcs) {
                                 player.lightningArcs.push({ x1: this.x, y1: this.y, x2: other.x, y2: other.y, jx: random(-22, 22), jy: random(-22, 22), life: 14 });
                             }
@@ -742,6 +753,11 @@ npc.prototype.update = function() {
                 this.playerHit = 100;
                 this.hitFlash = 8;
                 if (isCrit) this.critFlash = 10;
+                if (typeof spawnDamageNumber === "function") {
+                    spawnDamageNumber(this.x, this.y - this.size - 8, Math.round(dmg), isCrit ? "crit" : "normal");
+                }
+                if (typeof GameSFX !== "undefined") GameSFX.playSwordHit(isCrit);
+                if (typeof addScreenShake === "function") addScreenShake(isCrit ? 6 : 2.5, isCrit ? 120 : 70);
                 this.meleeInvulnUntil = nowSword + 200;
                 this.aX = kbX;
                 this.aY = kbY;
@@ -764,6 +780,8 @@ npc.prototype.update = function() {
         var rawTaken = Math.max(hitDamage * 0.12, hitDamage - (player.armorPoint || 0));
         var finalTaken = Math.max(1, Math.round(rawTaken * (1 - totalDr)));
         player.hp -= finalTaken;
+        if (typeof spawnDamageNumber === "function") spawnDamageNumber(player.x, player.y - 24, finalTaken, "player_hit");
+        if (typeof addScreenShake === "function") addScreenShake(4.5, 110);
         var hitAng = atan2(selfNpc.y - player.y, selfNpc.x - player.x);
         player.aX = -cos(hitAng) * hitKb * kbTaken;
         player.aY = -sin(hitAng) * hitKb * kbTaken;
@@ -773,6 +791,7 @@ npc.prototype.update = function() {
             var reflectDmg = Math.max(3, Math.round(hitDamage * runeB.thornsPct));
             selfNpc.hp -= reflectDmg;
             selfNpc.hitFlash = 6;
+            if (typeof spawnDamageNumber === "function") spawnDamageNumber(selfNpc.x, selfNpc.y - selfNpc.size - 8, reflectDmg, "thorns");
             if (online) window.mp.reportEnemyHit(selfNpc, scene, reflectDmg, cos(hitAng) * 3, sin(hitAng) * 3);
         }
     }

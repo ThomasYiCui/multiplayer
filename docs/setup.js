@@ -90,19 +90,28 @@ function changeGems(add) {
     localStorage.setItem("gems", parseInt(gems));
 };
 function keysPressed(e) {
+    // Let social chat/emote/journal/trade handle typing & social hotkeys first!
+    if(typeof handleSocialKeyDown === "function" && handleSocialKeyDown(e)) {
+        return;
+    }
+    var socialBlocked = typeof isSocialModalBlocking === "function" && isSocialModalBlocking();
+    // [V] Mute/unmute synthesized GameSFX
+    if(!socialBlocked && e.keyCode === 86 && !keys[86] && typeof GameSFX !== "undefined") {
+        GameSFX.toggleMute();
+    }
     // store an entry for every key pressed
-    if(e.keyCode === 73 && !keys[73] && typeof inventoryOpen !== "undefined") {
+    if(!socialBlocked && e.keyCode === 73 && !keys[73] && typeof inventoryOpen !== "undefined") {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = !inventoryOpen;
         if(inventoryOpen) { skillTreeOpen = false; if(typeof mapOpen !== "undefined") mapOpen = false; }
     }
-    if(e.keyCode === 75 && !keys[75]) {
+    if(!socialBlocked && e.keyCode === 75 && !keys[75]) {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = false;
         if(typeof mapOpen !== "undefined") mapOpen = false;
         skillTreeOpen = !skillTreeOpen;
     }
-    if(e.keyCode === 9 && !keys[9] && typeof mapOpen !== "undefined") {
+    if(!socialBlocked && e.keyCode === 9 && !keys[9] && typeof mapOpen !== "undefined") {
         if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = false;
         skillTreeOpen = false;

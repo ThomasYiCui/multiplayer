@@ -331,6 +331,8 @@ function useConsumableItem(p, itemId, hotbarIdx) {
         };
     }
 
+    if (typeof GameSFX !== "undefined") GameSFX.playPotion();
+    if (typeof recordGameEvent === "function") recordGameEvent("potion", itemId);
     syncPlayerDerivedStats(p);
     savePlayerInventoryState(p);
     return true;
@@ -358,6 +360,8 @@ function applyRuneToEquipment(p, runeId, targetGroup, targetIndex) {
     consumeInventoryResources(p, mats);
     changeGems(-rd.applyFee);
     targetItem.rune = runeId;
+    if (typeof recordGameEvent === "function") recordGameEvent("imbue", runeId);
+    if (typeof GameSFX !== "undefined") GameSFX.playAchievement();
     syncPlayerDerivedStats(p);
     savePlayerInventoryState(p);
     return { ok: true, item: targetItem };
@@ -619,6 +623,7 @@ function collectBlacksmithJob(p) {
     var added = addItemToPlayerInventory(p, itemId, 1, true);
     if (!added) return { ok: false, reason: "Inventory is full!" };
     p.blacksmithJob = null;
+    if (typeof recordGameEvent === "function") recordGameEvent("forge", itemId);
     savePlayerInventoryState(p);
     return { ok: true, itemId: itemId };
 }
