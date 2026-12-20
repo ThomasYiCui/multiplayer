@@ -118,7 +118,7 @@ const dungeons = {
 
 function createSeededRng(seed) {
     let s = seed >>> 0;
-    return function() {
+    return function () {
         s = (s * 1664525 + 1013904223) >>> 0;
         return s / 4294967296;
     };
@@ -174,7 +174,8 @@ function generateServerWorldNodes() {
                 seed: Math.round(rng() * 1000) / 10,
                 depleted: false,
                 respawnAt: 0,
-                damagedBy: new Set()
+                damagedBy: new Set(),
+                lastHitByPlayer: new Map()
             };
             worldNodes.set(node.id, node);
             placedList.push(node);
@@ -830,9 +831,11 @@ server.on_connect((client) => {
         lvl: 1,
         upgrades: 1,
         armor: 'none',
+        armorSlots: { helmet: null, chestplate: null, leggings: null },
         weapon: 'Iron Sword',
         attacking: true,
         invuln: false,
+        swingDir: 1,
         _lastNodeSyncX: 200,
         _lastNodeSyncY: 0
     };
@@ -878,9 +881,17 @@ server.on_recieve((json, client, reply) => {
         if (typeof json.lvl === 'number' && Number.isFinite(json.lvl)) p.lvl = json.lvl;
         if (typeof json.upgrades === 'number' && Number.isFinite(json.upgrades)) p.upgrades = json.upgrades;
         if (typeof json.armor === 'string') p.armor = json.armor;
+        if (json.armorSlots && typeof json.armorSlots === 'object') {
+            p.armorSlots = {
+                helmet: typeof json.armorSlots.helmet === 'string' ? json.armorSlots.helmet.slice(0, 32) : null,
+                chestplate: typeof json.armorSlots.chestplate === 'string' ? json.armorSlots.chestplate.slice(0, 32) : null,
+                leggings: typeof json.armorSlots.leggings === 'string' ? json.armorSlots.leggings.slice(0, 32) : null
+            };
+        }
         if (typeof json.weapon === 'string') p.weapon = json.weapon;
         if (typeof json.attacking === 'boolean') p.attacking = json.attacking;
         if (typeof json.invuln === 'boolean') p.invuln = json.invuln;
+        if (json.swingDir === 1 || json.swingDir === -1) p.swingDir = json.swingDir;
         p.name = client.name;
 
         // Refresh nearby resource nodes whenever player explores a new region
@@ -946,29 +957,38 @@ server.on_recieve((json, client, reply) => {
         return;
     }
 
-    // 2b. Zero-lag tree chopping & ore mining sync
+    // 2b. Zero-lag tree chopping & ore mining sync (with per-player node i-frames)
     if (json.type === 'hit_node') {
         const n = worldNodes.get(json.id);
         if (!n || n.depleted) return;
 
+        const now = Date.now();
+        const lastHit = n.lastHitByPlayer.get(client.id) || 0;
+        if (now - lastHit < 160) return;
+
         const rawDmg = Number(json.dmg);
         if (!Number.isFinite(rawDmg) || rawDmg <= 0) return;
-        const dmg = Math.min(500, rawDmg);
+        // Cap single hit so no tool one-shots a full node
+        const dmg = Math.min(Math.max(10, Math.round(n.maxHp * 0.45)), rawDmg);
 
+        n.lastHitByPlayer.set(client.id, now);
         n.hp -= dmg;
         n.damagedBy.add(client.id);
 
         if (n.hp <= 0) {
             n.hp = 0;
             n.depleted = true;
-            n.respawnAt = Date.now() + (n.category === 'ore' ? 40000 : 28000);
+            n.respawnAt = now + (n.category === 'ore' ? 40000 : 28000);
             const participants = Array.from(n.damagedBy);
             if (!participants.includes(client.id)) participants.push(client.id);
             n.damagedBy.clear();
+            n.lastHitByPlayer.clear();
 
             broadcastToScene('adventure', {
                 type: 'node_destroyed',
                 id: n.id,
+                x: n.x,
+                y: n.y,
                 kind: n.kind,
                 dropItem: n.dropItem,
                 dropQty: n.dropQty,

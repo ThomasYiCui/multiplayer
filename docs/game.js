@@ -110,30 +110,6 @@ function tpblock(x, y, w, h) {
     tpingblock(x, y, w, h, npcs[i])
   }
 }
-function building(x, y) {
-  fill(0, 0, 0);
-  wall(x, y, 200, 175);
-  rect(x - 3 - cam.x, y - 3 - cam.y, 206, 205);
-  rect(x + 37 - cam.x, y - 13 - cam.y, 46, 156);
-  rect(x + 117 - cam.x, y - 13 - cam.y, 46, 156);
-  rect(x + 77 - cam.x, y - 23 - cam.y, 46, 156);
-  fill(100, 50, 12);
-  rect(x - cam.x, y + 100 - cam.y, 200, 50);
-  fill(115, 59, 22);
-  rect(x - cam.x, y - cam.y, 40, 150);
-  rect(x + 160 - cam.x, y - cam.y, 40, 150);
-  fill(120, 64, 27)
-  rect(x + 40 - cam.x, y - 10 - cam.y, 40, 150);
-  rect(x + 120 - cam.x, y - 10 - cam.y, 40, 150);
-  fill(125, 69, 32)
-  rect(x + 80 - cam.x, y - 20 - cam.y, 40, 150);
-  fill(105, 55, 17)
-  rect(x - cam.x, y + 149 - cam.y, 200, 50);
-  fill(0, 0, 0);
-  ellipse(x + 50 - cam.x, y + 190 - cam.y, 23, 23, 0);
-  fill(0, 0, 200);
-  ellipse(x + 50 - cam.x, y + 190 - cam.y, 20, 20, 0);
-}
 function dungeon(x, y, color, to) {
   fill(color[0], color[1], color[2])
   arc(x - cam.x, y - cam.y, 150, 150, -Math.PI, 0);
@@ -607,25 +583,10 @@ function draw() {
 
             dungeon(0, 17550, [255, 102, 0], "Molten Dungeon")
 
-            fill(0, 0, 0);
-            rect(-233 - cam.x, -647 - cam.y, 66, 556);
-            rect(-233 - cam.x, -703 - cam.y, 1006, 67);
-            rect(-233 - cam.x, 97 - cam.y, 66, 557);
-            rect(-233 - cam.x, 597 - cam.y, 1006, 67);
-            rect(766 - cam.x, -703 - cam.y, 66, 1366);
-            rect(-233 - cam.x, 657 - cam.y, 1065, 106);
-            rect(-173 - cam.x, -643 - cam.y, 946, 106);
-            rect(-233 - cam.x, -153 - cam.y, 66, 106);
-            fill(105, 59, 17);
-            wall(-230, -650, 60, 575, player)
-            wall(-230, 100, 60, 550, player)
-            wall(-230, 600, 1059, 130, player);
-            wall(-230, -700, 1000, 130, player)
-            wall(770, -700, 60, 1360, player);
-            fill(95, 49, 7);
-            rect(-230 - cam.x, 660 - cam.y, 1059, 100);
-            rect(-170 - cam.x, -640 - cam.y, 940, 100);
-            rect(-230 - cam.x, -150 - cam.y, 60, 100);
+            // Unified village walls, buildings, trees, rocks & ores (collision + behind-transparency)
+            if(typeof drawWorldBase === "function") {
+                drawWorldBase();
+            }
 
             if(dist(100, 80, player.x, player.y) < 100 && !talking) {
                 textAlign("center")
@@ -642,7 +603,6 @@ function draw() {
                     }
                 }
             } 
-            building(50, -125)
 
             if(dist(350, 80, player.x, player.y) < 100) {
                 textAlign("center")
@@ -652,7 +612,6 @@ function draw() {
                     scene = "shop"
                 }
             }
-            building(300, -125)
 
             if(dist(100, -220, player.x, player.y) < 100) {
                 textAlign("center")
@@ -662,20 +621,18 @@ function draw() {
                     scene = "enchant"
                 }
             }
-            building(50, -425)
 
             if(dist(350, -220, player.x, player.y) < 100) {
                 textAlign("center")
                 fill(0, 0, 0);
-                text("Spacebar to buy with Bliskana", canvas.width/2, canvas.height - 30, 30)
+                var blkPrompt = "Spacebar to talk to Bliskana (Blacksmith)";
+                if(player.blacksmithJob && Date.now() >= player.blacksmithJob.finishAt) {
+                    blkPrompt = "Spacebar to collect " + player.blacksmithJob.itemId + " from Bliskana!";
+                }
+                text(blkPrompt, canvas.width/2, canvas.height - 30, 30)
                 if(keys[32]) {
                     scene = "swordShop"
                 }
-            }
-            collideRect(300, -425, 200, 175, player);
-            building(300, -425)
-            if(typeof drawWorldNodesBase === "function") {
-                drawWorldNodesBase();
             }
             textAlign("center")
             var isOnlineAdv = window.mp && window.mp.isOnline();
@@ -691,15 +648,6 @@ function draw() {
                         }
                     }
                 }
-                collideRect(-230, -650, 60, 575, npcs[i]);
-                collideRect(-230, 100, 60, 550, npcs[i]);
-                collideRect(-230, 600, 1000, 130, npcs[i]);
-                collideRect(-230, -700, 1000, 130, npcs[i]);
-                collideRect(770, -700, 60, 1360, npcs[i])
-                collideRect(50, -425, 200, 175, npcs[i]);
-                collideRect(300, -425, 200, 175, npcs[i]);
-                collideRect(50, -125, 200, 175, npcs[i]);
-                collideRect(300, -125, 200, 175, npcs[i]);
                 if(npcs[i].hp <= 0) {
                     if(!isOnlineAdv) {
                         changeGems(npcs[i].gems);
@@ -873,17 +821,17 @@ function draw() {
                         popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                         buy.play();
                         player.armor = "bronze armor";
-                        player.armorPoints = 200;
+                        equipOrStoreArmorSet(player, "Bronze");
                         owns[4] = "1";
                     }
-                }, ["Bronze Armor [10000]", 20]);
+                }, ["Bronze Armor Set [5000 Gems]", 20]);
             } else {
                 button(20, 210, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                     popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                     buy.play();
                     player.armor = "bronze armor";
-                    player.armorPoints = 200;
-                }, ["Bronze Armor [OWNED]", 20]);
+                    equipOrStoreArmorSet(player, "Bronze");
+                }, ["Bronze Armor Set [OWNED]", 20]);
             }
             if(owns[5] == "0") {
                 button(20 + canvas.width/2, 210, canvas.width/2 - 35, 50, [102, 51, 0], function() {
@@ -892,17 +840,17 @@ function draw() {
                         popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                         buy.play();
                         player.armor = "iron armor";
-                        player.armorPoints = 2000;
+                        equipOrStoreArmorSet(player, "Iron");
                         owns[5] = "1";
                     }
-                }, ["Iron Armor [40000]", 20]);
+                }, ["Iron Armor Set [10000 Gems]", 20]);
             } else {
                 button(20 + canvas.width/2, 210, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                     popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                     buy.play();
                     player.armor = "iron armor";
-                    player.armorPoints = 2000;
-                }, ["Iron Armor [OWNED]", 20]);
+                    equipOrStoreArmorSet(player, "Iron");
+                }, ["Iron Armor Set [OWNED]", 20]);
             }
             if(owns[6] == "0") {
                 button(20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
@@ -911,17 +859,17 @@ function draw() {
                         popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                         buy.play();
                         player.armor = "gold armor";
-                        player.armorPoints = 10000;
+                        equipOrStoreArmorSet(player, "Gold");
                         owns[6] = "1";
                     }
-                }, ["Gold Armor [80000]", 20]);
+                }, ["Gold Armor Set [80000 Gems]", 20]);
             } else {
                 button(20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                     popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                     buy.play();
                     player.armor = "gold armor";
-                    player.armorPoints = 10000;
-                }, ["Gold Armor [OWNED]", 20]);
+                    equipOrStoreArmorSet(player, "Gold");
+                }, ["Gold Armor Set [OWNED]", 20]);
             }
             if(owns[7] == "0") {
                 button(canvas.width/2 + 20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
@@ -930,17 +878,17 @@ function draw() {
                         popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                         buy.play();
                         player.armor = "diamond armor";
-                        player.armorPoints = 50000;
+                        equipOrStoreArmorSet(player, "Diamond");
                         owns[7] = "1"
                     }
-                }, ["Diamond Armor [200000]", 20]);
+                }, ["Diamond Armor Set [100000 Gems]", 20]);
             } else {
                 button(canvas.width/2 + 20, 270, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                     popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
                     buy.play();
                     player.armor = "diamond armor";
-                    player.armorPoints = 50000;
-                }, ["Diamond Armor [OWNED]", 20]);
+                    equipOrStoreArmorSet(player, "Diamond");
+                }, ["Diamond Armor Set [OWNED]", 20]);
             }
             button(20, canvas.height - 60, 100, 50, [102, 51, 0], function() {
                 scene = "adventure"
@@ -956,53 +904,54 @@ function draw() {
         break;
         case "enchant":
             minigunUpgrade();
-            if(player.inventory[1].substring(0, 14) === "Ring of Slimes") {
-                if(player.inventory[1] === "Ring of Slimes Lv. 1") {
+            var curRing = typeof getPlayerRingItem === "function" ? getPlayerRingItem(player) : player.inventory[1];
+            if(curRing.substring(0, 14) === "Ring of Slimes") {
+                if(curRing === "Ring of Slimes Lv. 1") {
                     button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                         if(gems >= 5000) {
                             changeGems(-5000)
                             popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                            player.inventory[1] = "Ring of Slimes Lv. 2";
+                            replaceOrAddRing(player, "Ring of Slimes Lv. 2");
                             buy.play();
                         }
                     }, ["Ring of Slimes Lv. 2 [5000 Gems]", 20]);
-                } else if(player.inventory[1] === "Ring of Slimes Lv. 2") {
+                } else if(curRing === "Ring of Slimes Lv. 2") {
                     button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                         if(gems >= 10000) {
                             changeGems(-10000)
                             popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                            player.inventory[1] = "Ring of Slimes Lv. 3";
+                            replaceOrAddRing(player, "Ring of Slimes Lv. 3");
                             buy.play();
                         }
                     }, ["Ring of Slimes Lv. 3 [10000 Gems]", 20]);
-                } else if(player.inventory[1] === "Ring of Slimes Lv. 3") {
+                } else if(curRing === "Ring of Slimes Lv. 3") {
                     button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                         if(gems >= 20000) {
                             changeGems(-20000)
                             popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                            player.inventory[1] = "Ring of Slimes Lv. 4";
+                            replaceOrAddRing(player, "Ring of Slimes Lv. 4");
                             buy.play();
                         }
                     }, ["Ring of Slimes Lv. 4 [20000 Gems]", 20]);
-                } else if(player.inventory[1] === "Ring of Slimes Lv. 4") {
+                } else if(curRing === "Ring of Slimes Lv. 4") {
                     button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                         if(gems >= 200000) {
                             changeGems(-200000)
                             popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                            player.inventory[1] = "Ring of Slimes Lv. 5";
+                            replaceOrAddRing(player, "Ring of Slimes Lv. 5");
                             buy.play();
                         }
                     }, ["Ring of Slimes Lv. 5 [200000 Gems]", 20]);
-                } else if(player.inventory[1] === "Ring of Slimes Lv. 5") {
+                } else if(curRing === "Ring of Slimes Lv. 5") {
                     button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                         if(gems >= 1000000) {
                             changeGems(-1000000)
                             popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                            player.inventory[1] = "Ring of Slimes Lv. 6";
+                            replaceOrAddRing(player, "Ring of Slimes Lv. 6");
                             buy.play();
                         }
                     }, ["Ring of Slimes Lv. 6 [1000000 Gems]", 20]);
-                } else if(player.inventory[1] === "Ring of Slimes Lv. 6") {
+                } else if(curRing === "Ring of Slimes Lv. 6") {
                     button(canvas.width/2 + 20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
                         buy.play();
                     }, ["Ring of Slimes [MAXED]", 20]);
@@ -1012,7 +961,7 @@ function draw() {
                     if(gems >= 500) {
                         changeGems(-500)
                         popUps.push(new popUp("Skill Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                        player.inventory[1] = "Ring of Slimes Lv. 1";
+                        replaceOrAddRing(player, "Ring of Slimes Lv. 1");
                         buy.play();
                     }
                 }, ["Ring of Slimes Lv. 1 [500 Gems]", 20]);
@@ -1034,117 +983,7 @@ function draw() {
             }
         break;
         case "swordShop":
-            if(owns[0] == "0") {
-                button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    if(gems >= 500) {
-                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                        player.weponDamage = 5;
-                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120];
-                        player.weponKnockback = 1.2;
-                        player.wepon = "Long Sword"
-                        changeGems(-500)
-                        player.inventory[0] = "Long Sword"
-                        buy.play();
-                        owns[0] = "1";
-                    }
-                }, ["Long Sword [500 Gems]", 20]);
-            } else {
-                button(20, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                    player.weponDamage = 5;
-                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120];
-                    player.wepon = "Long Sword"
-                    player.weponKnockback = 1.2;
-                    player.inventory[0] = "Long Sword"
-                    buy.play();
-                }, ["Long Sword [OWNED]", 20]);
-            }
-            if(owns[1] == "0") {
-                button(20 + canvas.width/2, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    if(gems >= 10000) {
-                        changeGems(-10000)
-                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                        player.weponDamage = 7;
-                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135];
-                        player.wepon = "Penatrator"
-                        player.weponKnockback = 1.3;
-                        player.inventory[0] = "Penatrator"
-                        buy.play();
-                        owns[1] = "1";
-                    }
-                }, ["Penatrator [10000 Gems]", 20]);
-            } else {
-                button(20 + canvas.width/2, 150, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                    player.weponDamage = 7;
-                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135];
-                    player.wepon = "Penatrator"
-                    player.weponKnockback = 1.3;
-                    player.inventory[0] = "Penatrator"
-                    buy.play();
-                }, ["Penatrator [OWNED]", 20]);
-            }
-            if(owns[8] == "0") {
-                button(20, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    if(gems >= 100000) {
-                        changeGems(-100000)
-                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                        player.weponDamage = 15;
-                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180];
-                        player.wepon = "Dagmor"
-                        player.weponKnockback = 1.5;
-                        player.inventory[0] = "Dagmor"
-                        buy.play();
-                        owns[8] = "1";
-                    }
-                }, ["Dagmor [100000 Gems]", 20]);
-            } else {
-                button(20, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                    player.weponDamage = 15;
-                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180];
-                    player.wepon = "Dagmor"
-                    player.weponKnockback = 1.5;
-                    player.inventory[0] = "Dagmor"
-                    buy.play();
-                }, ["Dagmor [OWNED]", 20]);
-            }
-            if(owns[9] == "0") {
-                button(20 + canvas.width/2, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    if(gems >= 15000000) {
-                        changeGems(-15000000)
-                        popUps.push(new popUp("Purchase Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                        player.weponDamage = 50;
-                        player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210];
-                        player.wepon = "Dragon Slayer"
-                        player.weponKnockback = 2;
-                        player.inventory[0] = "Dragon Slayer"
-                        buy.play();
-                        owns[9] = "1";
-                    }
-                }, ["Dragon Slayer [15000000 Gems]", 20]);
-            } else {
-                button(20 + canvas.width/2, 220, canvas.width/2 - 35, 50, [102, 51, 0], function() {
-                    popUps.push(new popUp("Switch Sucsessful", canvas.width/2 - random(-canvas.width/3, canvas.width/3), canvas.height/2 + random(-canvas.height/3, canvas.height/3), 50, 300))
-                    player.weponDamage = 50;
-                    player.weponCollision = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210];
-                    player.wepon = "Dragon Slayer"
-                    player.weponKnockback = 2;
-                    player.inventory[0] = "Dragon Slayer"
-                    buy.play();
-                }, ["Dragon Slayer [OWNED]", 20]);
-            }
-            button(20, canvas.height - 60, 100, 50, [102, 51, 0], function() {
-                scene = "adventure";
-                 buy.play();
-            }, ["Back", 20]);
-            for(var i = 0; i < popUps.length; i+=1) {
-                popUps[i].draw();
-                popUps[i].update();
-                if(popUps[i].lifeTime <= 0) {
-                    popUps.splice(i, 1);
-                }
-            }
+            drawBlacksmithScene();
         break;
         case "Desert Dungeon":
             desertDungeon();
@@ -1572,12 +1411,14 @@ function draw() {
         }, ["Exit", 17])
     } else {
         button(canvas.width - 110, 10, 100, 50, [100, 100, 100], function() {
+            if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
             inventoryOpen = false;
             lastS = scene;
             scene = "spellbook";
         }, ["Spell Book", 17])
         if(scene === "adventure" || scene === "Desert Dungeon" || scene === "Snow Dungeon" || scene === "Elf Dungeon" || scene === "Molten Dungeon") {
             button(canvas.width - 110, 70, 100, 40, [100, 100, 100], function() {
+                if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
                 inventoryOpen = !inventoryOpen;
             }, ["Inventory [I]", 15])
         }
@@ -1677,6 +1518,8 @@ function draw() {
         window.mp.drawHUD();
     }
     clicked = false;
+    mouseJustPressed = false;
+    mouseJustReleased = false;
     gemCounter = lerp(gemCounter, gems, 0.05);
     fill(10, 5, 7);
     textAlign("left");
@@ -1684,6 +1527,16 @@ function draw() {
     text("Quest: " + quest, 10, 55, 20);
     text("Position: " + round(player.x/10) + ", " + round(player.y/10), 10, 75, 20)
     text("Base Position: 195, 15", 10, 95, 20);
+    if(player.blacksmithJob) {
+        var blkRem = Math.max(0, player.blacksmithJob.finishAt - Date.now());
+        if(blkRem > 0) {
+            fill(140, 65, 10);
+            text("Blacksmith: " + player.blacksmithJob.itemId + " (" + Math.ceil(blkRem / 1000) + "s)", 10, 117, 17);
+        } else {
+            fill(10, 110, 20);
+            text("Blacksmith: " + player.blacksmithJob.itemId + " READY! (Visit Bliskana)", 10, 117, 17);
+        }
+    }
     if(keys[66] && itemCoolDown <= 0) {
         if(manaPotionT1 > 0) {
             player.mana+=player.maxMana/10;
@@ -1735,7 +1588,9 @@ function draw() {
         localStorage.setItem("owned", owns);
         localStorage.setItem("version", version);
         localStorage.setItem("spellInventory", player.spellInventory)
-        localStorage.setItem("playerBag", JSON.stringify(player.bag || {}));
+        if(typeof savePlayerInventoryState === "function") {
+            savePlayerInventoryState(player);
+        }
     }
     slimes = 0;
     Goblins = 0;

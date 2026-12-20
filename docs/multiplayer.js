@@ -14,9 +14,11 @@ function RemotePlayer(data) {
     this.lvl = typeof data.lvl === "number" ? data.lvl : 1;
     this.upgrades = typeof data.upgrades === "number" ? data.upgrades : 1;
     this.armor = data.armor || "none";
+    this.armorSlots = data.armorSlots || { helmet: null, chestplate: null, leggings: null };
     this.weapon = data.weapon || "Iron Sword";
     this.attacking = data.attacking !== undefined ? data.attacking : true;
     this.invuln = Boolean(data.invuln);
+    this.swingDir = data.swingDir === -1 ? -1 : 1;
     this.size = 20;
 }
 
@@ -40,9 +42,11 @@ RemotePlayer.prototype.updateFromServer = function(data) {
     if (typeof data.lvl === "number") this.lvl = data.lvl;
     if (typeof data.upgrades === "number") this.upgrades = data.upgrades;
     if (typeof data.armor === "string") this.armor = data.armor;
+    if (data.armorSlots && typeof data.armorSlots === "object") this.armorSlots = data.armorSlots;
     if (typeof data.weapon === "string") this.weapon = data.weapon;
     if (typeof data.attacking === "boolean") this.attacking = data.attacking;
     if (typeof data.invuln === "boolean") this.invuln = data.invuln;
+    if (data.swingDir === 1 || data.swingDir === -1) this.swingDir = data.swingDir;
     if (typeof data.name === "string") this.name = data.name;
     if (typeof data.color === "string") this.color = data.color;
 };
@@ -81,9 +85,10 @@ RemotePlayer.prototype.draw = function() {
     fill(255, 200, 155, ba);
     ellipse(sx, sy, 20, 20, 0);
 
-    // Exact 1.0 armor visual
+    // Exact 1.0 3-slot armor visual (Helmet, Chestplate, Leggings)
     if (typeof drawPlayerArmor === "function") {
-        drawPlayerArmor(this.x, this.y, this.armor);
+        var hasSlots = this.armorSlots && (this.armorSlots.helmet || this.armorSlots.chestplate || this.armorSlots.leggings);
+        drawPlayerArmor(this.x, this.y, hasSlots ? this.armorSlots : this.armor);
     }
 
     if (this.invuln) {
@@ -100,9 +105,9 @@ RemotePlayer.prototype.draw = function() {
     fill(0, 255, 0);
     rect(sx - this.size, sy + this.size + 12, constrain(this.hp / Math.max(1, this.maxHp), 0, 1) * (this.size * 2), 5);
 
-    // Exact 1.0 weapon / ring visual
+    // Exact 1.0 weapon / ring / directional axe visual
     if (typeof drawPlayerWeapon === "function") {
-        drawPlayerWeapon(this.x, this.y, this.r, this.weapon, this.attacking);
+        drawPlayerWeapon(this.x, this.y, this.r, this.weapon, this.attacking, this.swingDir);
     }
 
     // Teammate name & level tag above head
@@ -274,10 +279,16 @@ RemotePlayer.prototype.draw = function() {
     function sendLocalPlayerState(localPlayer, currentScene) {
         if (!net || !net.connected || !localPlayer) return;
         const activeWeapon = (localPlayer.inventory && localPlayer.inventory[localPlayer.selectedInventory]) || localPlayer.wepon || "Iron Sword";
+        const activeArmorSlots = localPlayer.armorSlots ? {
+            helmet: localPlayer.armorSlots.helmet ? localPlayer.armorSlots.helmet.id : null,
+            chestplate: localPlayer.armorSlots.chestplate ? localPlayer.armorSlots.chestplate.id : null,
+            leggings: localPlayer.armorSlots.leggings ? localPlayer.armorSlots.leggings.id : null
+        } : { helmet: null, chestplate: null, leggings: null };
+        const armorKey = (activeArmorSlots.helmet || "") + "|" + (activeArmorSlots.chestplate || "") + "|" + (activeArmorSlots.leggings || "");
         lastStateSentAt = Date.now();
         lastSentScene = currentScene;
         lastSentWeapon = activeWeapon;
-        lastSentArmor = localPlayer.armor;
+        lastSentArmor = armorKey;
         lastSentInvuln = Boolean(localPlayer.invulnFrames > 0);
 
         net.send_packet({
@@ -291,9 +302,11 @@ RemotePlayer.prototype.draw = function() {
             lvl: localPlayer.lvl,
             upgrades: localPlayer.upgrades,
             armor: localPlayer.armor || "none",
+            armorSlots: activeArmorSlots,
             weapon: activeWeapon,
             attacking: Boolean(localPlayer.attacking),
-            invuln: lastSentInvuln
+            invuln: lastSentInvuln,
+            swingDir: localPlayer.swingDir === -1 ? -1 : 1
         });
     }
 
@@ -423,19 +436,25 @@ RemotePlayer.prototype.draw = function() {
 
                 case "node_destroyed": {
                     const idx = findWorldNodeIndex(json.id);
+                    let dropX = typeof json.x === "number" ? json.x : 0;
+                    let dropY = typeof json.y === "number" ? json.y : 0;
                     if (idx !== -1) {
                         const nd = worldNodes[idx];
+                        dropX = nd.x;
+                        dropY = nd.y;
                         const pal = typeof NODE_PALETTES !== "undefined" && NODE_PALETTES[nd.kind];
                         if (typeof spawnChipBurst === "function" && pal) {
-                            spawnChipBurst(nd.x, nd.y - 16, pal.chip, 12, 7);
-                            if (pal.leafChip) spawnChipBurst(nd.x, nd.y - nd.size * 2.2, pal.leafChip, 6, 8);
+                            spawnChipBurst(nd.x, nd.y - 16, pal.chip, 10, 6);
+                            if (pal.leafChip) spawnChipBurst(nd.x, nd.y - nd.size * 2.2, pal.leafChip, 5, 7);
                         }
                         worldNodes.splice(idx, 1);
                     }
                     const participated =
                         json.killerId === net.clientId ||
                         (Array.isArray(json.participants) && json.participants.includes(net.clientId));
-                    if (participated && typeof addResourceToBag === "function") {
+                    if (typeof spawnDroppedItems === "function") {
+                        spawnDroppedItems(dropX, dropY, json.dropItem, json.dropQty, participated);
+                    } else if (participated && typeof addResourceToBag === "function") {
                         addResourceToBag(json.dropItem, json.dropQty);
                     }
                     break;
@@ -774,10 +793,13 @@ RemotePlayer.prototype.draw = function() {
                 if (localPlayer) {
                     const activeWeapon = (localPlayer.inventory && localPlayer.inventory[localPlayer.selectedInventory]) || localPlayer.wepon || "Iron Sword";
                     const invulnNow = Boolean(localPlayer.invulnFrames > 0);
+                    const curArmorKey = localPlayer.armorSlots
+                        ? ((localPlayer.armorSlots.helmet ? localPlayer.armorSlots.helmet.id : "") + "|" + (localPlayer.armorSlots.chestplate ? localPlayer.armorSlots.chestplate.id : "") + "|" + (localPlayer.armorSlots.leggings ? localPlayer.armorSlots.leggings.id : ""))
+                        : "";
                     const urgent =
                         currentScene !== lastSentScene ||
                         activeWeapon !== lastSentWeapon ||
-                        localPlayer.armor !== lastSentArmor ||
+                        curArmorKey !== lastSentArmor ||
                         invulnNow !== lastSentInvuln;
                     if (urgent || (now - lastStateSentAt) >= 33) {
                         sendLocalPlayerState(localPlayer, currentScene);

@@ -79,6 +79,72 @@ function Player() {
     } catch(e) {
         this.bag = {};
     }
+
+    // Minecraft-style 4-slot Hotbar, 20-slot Main Grid, 3 Armor Slots, and Blacksmith Job
+    this.hotbarSlots = [null, null, null, null];
+    try {
+        var savedHb = JSON.parse(localStorage.getItem("hotbarSlots") || "null");
+        if(Array.isArray(savedHb) && savedHb.length === 4) {
+            this.hotbarSlots = savedHb;
+        } else {
+            for(var hi = 0; hi < 4; hi++) {
+                this.hotbarSlots[hi] = (this.inventory[hi] && this.inventory[hi] !== "none") ? { id: this.inventory[hi], qty: 1 } : null;
+            }
+        }
+    } catch(e) {
+        for(var hi = 0; hi < 4; hi++) {
+            this.hotbarSlots[hi] = (this.inventory[hi] && this.inventory[hi] !== "none") ? { id: this.inventory[hi], qty: 1 } : null;
+        }
+    }
+
+    this.invSlots = [];
+    for(var iv = 0; iv < 20; iv++) this.invSlots.push(null);
+    try {
+        var savedInv = JSON.parse(localStorage.getItem("invSlots") || "null");
+        if(Array.isArray(savedInv) && savedInv.length === 20) {
+            this.invSlots = savedInv;
+        } else {
+            // Migrate any previously gathered resources from playerBag into storage slots
+            var slotCursor = 0;
+            for(var bKey in this.bag) {
+                if(this.bag[bKey] > 0 && slotCursor < 20) {
+                    this.invSlots[slotCursor++] = { id: bKey, qty: this.bag[bKey] };
+                }
+            }
+        }
+    } catch(e) {}
+
+    this.armorSlots = { helmet: null, chestplate: null, leggings: null };
+    try {
+        var savedArmor = JSON.parse(localStorage.getItem("armorSlots") || "null");
+        if(savedArmor && typeof savedArmor === "object") {
+            this.armorSlots = {
+                helmet: savedArmor.helmet || null,
+                chestplate: savedArmor.chestplate || null,
+                leggings: savedArmor.leggings || null
+            };
+        } else if(this.armor && this.armor !== "none") {
+            // Migrate legacy single-string armor into full 3-piece set
+            var legacyMap = { "bronze armor": "Bronze", "iron armor": "Iron", "gold armor": "Gold", "diamond armor": "Diamond" };
+            var pref = legacyMap[this.armor];
+            if(pref) {
+                this.armorSlots = {
+                    helmet: { id: pref + " Helmet", qty: 1 },
+                    chestplate: { id: pref + " Chestplate", qty: 1 },
+                    leggings: { id: pref + " Leggings", qty: 1 }
+                };
+            }
+        }
+    } catch(e) {}
+
+    this.blacksmithJob = null;
+    try {
+        var savedJob = JSON.parse(localStorage.getItem("blacksmithJob") || "null");
+        if(savedJob && savedJob.itemId && savedJob.finishAt) {
+            this.blacksmithJob = savedJob;
+        }
+    } catch(e) {}
+
     this.upgradeOn = parseInt(localStorage.getItem("upgradeOn")) || 1;
     this.upgrades = parseInt(localStorage.getItem("upgrades")) || 1;
     this.selectedInventory = 0;
@@ -89,47 +155,76 @@ function Player() {
     }
     this.attacking = false;
     this.weponSpd = 0;
+    this.swingVel = 0;
+    this.swingDir = 1;
+    this._lastAimTime = Date.now();
     this.chooseUpgrade = false;
     this.dashCool = 100;
     this.invulnFrames = 0;
     this.dodgeTrail = [];
     this.gatherCool = 0;
+    if(typeof syncPlayerDerivedStats === "function") {
+        syncPlayerDerivedStats(this);
+    }
 };
 player = new Player();
 
-function drawPlayerArmor(px, py, armor) {
-    if(armor == "bronze armor") {
+function resolveArmorSlotColor(armorInput, slotName) {
+    if(!armorInput) return null;
+    if(typeof armorInput === "string") {
+        var legacyCols = {
+            "bronze armor": [209, 132, 23],
+            "iron armor": [227, 227, 227],
+            "gold armor": [224, 191, 0],
+            "diamond armor": [50, 90, 220]
+        };
+        return legacyCols[armorInput] || null;
+    }
+    var piece = armorInput[slotName];
+    var pieceId = (piece && typeof piece === "object") ? piece.id : piece;
+    if(pieceId && typeof ARMOR_STATS !== "undefined" && ARMOR_STATS[pieceId]) {
+        return ARMOR_STATS[pieceId].color;
+    }
+    return null;
+}
+
+function drawPlayerArmor(px, py, armorInput) {
+    var sx = px - cam.x;
+    var sy = py - cam.y;
+
+    // 1. Leggings (simple flat greaves accents at lower rim)
+    var legCol = resolveArmorSlotColor(armorInput, "leggings");
+    if(legCol) {
         fill(0, 0, 0);
-        arc(px - cam.x, py - cam.y + 2, 22, 20, -Math.PI, 0);
-        rect(px - cam.x - 8, py - cam.y - 2, 16, 19);
-        fill(209, 132, 23);
-        arc(px - cam.x, py - cam.y - 2, 20, 18, -Math.PI, 0);
-        rect(px - cam.x - 5, py - cam.y - 2, 10, 15);
-    } else if(armor == "iron armor") {
+        rect(sx - 13, sy + 10, 10, 10);
+        rect(sx + 3, sy + 10, 10, 10);
+        fill(legCol[0], legCol[1], legCol[2]);
+        rect(sx - 11, sy + 12, 6, 6);
+        rect(sx + 5, sy + 12, 6, 6);
+    }
+
+    // 2. Chestplate (simple flat armored torso band across middle)
+    var chestCol = resolveArmorSlotColor(armorInput, "chestplate");
+    if(chestCol) {
         fill(0, 0, 0);
-        arc(px - cam.x, py - cam.y + 2, 22, 20, -Math.PI, 0);
-        rect(px - cam.x - 8, py - cam.y - 2, 16, 19);
-        fill(227, 227, 227);
-        arc(px - cam.x, py - cam.y - 2, 20, 18, -Math.PI, 0);
-        rect(px - cam.x - 5, py - cam.y - 2, 10, 15);
-    } else if(armor == "gold armor") {
+        rect(sx - 17, sy + 1, 34, 12);
+        fill(chestCol[0], chestCol[1], chestCol[2]);
+        rect(sx - 15, sy + 3, 30, 8);
+    }
+
+    // 3. Helmet (classic Adventure Game 1.0 curved cap + center bar)
+    var helmCol = resolveArmorSlotColor(armorInput, "helmet");
+    if(helmCol) {
         fill(0, 0, 0);
-        arc(px - cam.x, py - cam.y + 2, 22, 20, -Math.PI, 0);
-        rect(px - cam.x - 8, py - cam.y - 2, 16, 19);
-        fill(224, 191, 0);
-        arc(px - cam.x, py - cam.y - 2, 20, 18, -Math.PI, 0);
-        rect(px - cam.x - 5, py - cam.y - 2, 10, 15);
-    } else if(armor == "diamond armor") {
-        fill(0, 0, 0);
-        arc(px - cam.x, py - cam.y + 2, 22, 20, -Math.PI, 0);
-        rect(px - cam.x - 8, py - cam.y - 2, 16, 19);
-        fill(50, 50, 200);
-        arc(px - cam.x, py - cam.y - 2, 20, 18, -Math.PI, 0);
-        rect(px - cam.x - 5, py - cam.y - 2, 10, 15);
+        arc(sx, sy + 2, 22, 20, -Math.PI, 0);
+        rect(sx - 8, sy - 2, 16, 17);
+        fill(helmCol[0], helmCol[1], helmCol[2]);
+        arc(sx, sy - 2, 20, 18, -Math.PI, 0);
+        rect(sx - 5, sy - 2, 10, 13);
     }
 }
 
-function drawPlayerWeapon(px, py, pr, item, attacking) {
+function drawPlayerWeapon(px, py, pr, item, attacking, swingDir) {
     if(item === "Iron Sword") {
         strokeWeight(7);
         if(attacking) {
@@ -295,9 +390,10 @@ function drawPlayerWeapon(px, py, pr, item, attacking) {
         var tool = TOOL_STATS[item];
         var sx = px - cam.x;
         var sy = py - cam.y;
-        var perp = pr + Math.PI / 2;
+        var dir = swingDir === -1 ? -1 : 1;
+        var perp = pr + (Math.PI / 2) * dir;
 
-        // Wooden handle with crisp outline
+        // Simple flat handle with crisp black outline (matches 1.0 sword style)
         strokeWeight(10);
         stroke(0, 0, 0);
         line(sx + cos(pr) * 24, sy + sin(pr) * 24, sx + cos(pr) * 76, sy + sin(pr) * 76);
@@ -306,7 +402,6 @@ function drawPlayerWeapon(px, py, pr, item, attacking) {
         line(sx + cos(pr) * 25, sy + sin(pr) * 25, sx + cos(pr) * 75, sy + sin(pr) * 75);
 
         if(tool.kind === "pickaxe") {
-            // Angled twin-tip geometric pickaxe head
             var hx = sx + cos(pr) * 68;
             var hy = sy + sin(pr) * 68;
             var tip1x = sx + cos(pr) * 60 + cos(perp) * 25;
@@ -322,22 +417,16 @@ function drawPlayerWeapon(px, py, pr, item, attacking) {
             stroke(tool.headCol[0], tool.headCol[1], tool.headCol[2]);
             line(hx, hy, tip1x, tip1y);
             line(hx, hy, tip2x, tip2y);
-
-            // Center cap square
-            fill(0, 0, 0);
-            ellipse(hx, hy, 7, 7, 0);
-            fill(tool.trimCol[0], tool.trimCol[1], tool.trimCol[2]);
-            ellipse(hx, hy, 5, 5, 0);
         } else if(tool.kind === "axe") {
-            // Chunky geometric axe blade wedge
-            var b1x = sx + cos(pr) * 58 + cos(perp) * 2;
-            var b1y = sy + sin(pr) * 58 + sin(perp) * 2;
-            var b2x = sx + cos(pr) * 76 + cos(perp) * 2;
-            var b2y = sy + sin(pr) * 76 + sin(perp) * 2;
-            var b3x = sx + cos(pr) * 80 + cos(perp) * 24;
-            var b3y = sy + sin(pr) * 80 + sin(perp) * 24;
-            var b4x = sx + cos(pr) * 54 + cos(perp) * 22;
-            var b4y = sy + sin(pr) * 54 + sin(perp) * 22;
+            // Simple geometric axe blade that flips naturally to face the direction of swing
+            var b1x = sx + cos(pr) * 56 + cos(perp) * 3;
+            var b1y = sy + sin(pr) * 56 + sin(perp) * 3;
+            var b2x = sx + cos(pr) * 76 + cos(perp) * 3;
+            var b2y = sy + sin(pr) * 76 + sin(perp) * 3;
+            var b3x = sx + cos(pr) * 80 + cos(perp) * 25;
+            var b3y = sy + sin(pr) * 80 + sin(perp) * 25;
+            var b4x = sx + cos(pr) * 52 + cos(perp) * 23;
+            var b4y = sy + sin(pr) * 52 + sin(perp) * 23;
 
             ctx.beginPath();
             ctx.moveTo(b1x, b1y);
@@ -350,18 +439,61 @@ function drawPlayerWeapon(px, py, pr, item, attacking) {
             strokeWeight(3);
             stroke(0, 0, 0);
             ctx.stroke();
-
-            // Bright cutting edge highlight
-            strokeWeight(3);
-            stroke(tool.trimCol[0], tool.trimCol[1], tool.trimCol[2]);
-            line(b3x, b3y, b4x, b4y);
         }
 
-        // Player hand gripping handle
+        // Player hand gripping handle (exact 1.0 style)
         fill(0, 0, 0);
         ellipse(sx + cos(pr) * 34, sy + sin(pr) * 34, 11, 11, 0);
         fill(255, 200, 155);
         ellipse(sx + cos(pr) * 34, sy + sin(pr) * 34, 9, 9, 0);
+    } else if(typeof SWORD_STATS !== "undefined" && SWORD_STATS[item]) {
+        // Custom Blacksmith forged swords (exact simple Adventure Game 1.0 flat blade style!)
+        var sw = SWORD_STATS[item];
+        var sx = px - cam.x;
+        var sy = py - cam.y;
+        var hc = sw.handleCol;
+        var bc = sw.bladeCol;
+        var perp = pr + Math.PI / 2;
+
+        // Handle
+        strokeWeight(8);
+        stroke(hc[0], hc[1], hc[2]);
+        line(sx + cos(pr) * 52, sy + sin(pr) * 52, sx + cos(pr) * 26, sy + sin(pr) * 26);
+
+        // Crossguard
+        strokeWeight(7);
+        stroke(0, 0, 0);
+        line(sx + cos(pr) * 52 + cos(perp) * 16, sy + sin(pr) * 52 + sin(perp) * 16,
+             sx + cos(pr) * 52 - cos(perp) * 16, sy + sin(pr) * 52 - sin(perp) * 16);
+
+        // Blade outline + flat fill + triangle tip
+        strokeWeight(sw.width + 4);
+        stroke(0, 0, 0);
+        line(sx + cos(pr) * 52, sy + sin(pr) * 52, sx + cos(pr) * sw.len, sy + sin(pr) * sw.len);
+        strokeWeight(sw.width);
+        stroke(bc[0], bc[1], bc[2]);
+        line(sx + cos(pr) * 52, sy + sin(pr) * 52, sx + cos(pr) * sw.len, sy + sin(pr) * sw.len);
+
+        fill(bc[0], bc[1], bc[2]);
+        var hw = sw.width * 0.55;
+        triangle(
+            sx + cos(pr) * sw.tip, sy + sin(pr) * sw.tip,
+            sx + cos(pr) * (sw.len - 1) + cos(perp) * hw, sy + sin(pr) * (sw.len - 1) + sin(perp) * hw,
+            sx + cos(pr) * (sw.len - 1) - cos(perp) * hw, sy + sin(pr) * (sw.len - 1) - sin(perp) * hw
+        );
+
+        // Hand
+        fill(255, 200, 155);
+        ellipse(sx + cos(pr) * 35, sy + sin(pr) * 35, 10, 10, 0);
+    } else if(typeof RESOURCE_ITEMS !== "undefined" && RESOURCE_ITEMS[item]) {
+        // Holding a resource block/ore in your hand (Minecraft-like!)
+        var rc = RESOURCE_ITEMS[item].color;
+        var hx = px + cos(pr) * 34 - cam.x;
+        var hy = py + sin(pr) * 34 - cam.y;
+        fill(0, 0, 0);
+        rect(hx - 9, hy - 9, 18, 18);
+        fill(rc[0], rc[1], rc[2]);
+        rect(hx - 7, hy - 7, 14, 14);
     }
 }
 
@@ -385,10 +517,19 @@ Player.prototype.draw = function() {
         this.attacking = true;
         //this.stamina-=0.1;
     //}
+    var nowMs = Date.now();
+    var aimDt = Math.min(0.05, Math.max(0.004, (nowMs - this._lastAimTime) / 1000));
+    this._lastAimTime = nowMs;
     var nextR = atan2((this.y - cam.y) - mouseY, (this.x - cam.x) - mouseX) + Math.PI;
-    var rDiff = Math.abs(this.r - nextR);
-    if(rDiff > Math.PI) rDiff = Math.abs(Math.PI * 2 - rDiff);
-    this.weponSpd = rDiff;
+    var signedDiff = nextR - this.r;
+    while(signedDiff > Math.PI) signedDiff -= Math.PI * 2;
+    while(signedDiff < -Math.PI) signedDiff += Math.PI * 2;
+    if(signedDiff > 0.015) this.swingDir = 1;
+    else if(signedDiff < -0.015) this.swingDir = -1;
+    this.weponSpd = Math.abs(signedDiff);
+    var instantVel = Math.abs(signedDiff) / aimDt;
+    this.swingVel = Math.max(instantVel, this.swingVel * 0.85);
+    if(this.swingVel < 0.05) this.swingVel = 0;
     this.r = nextR;
 
     // Dodge in held WASD direction (or forward where facing if no movement key held) + i-frames
@@ -432,7 +573,7 @@ Player.prototype.draw = function() {
     ellipse(this.x - cam.x, this.y - cam.y, 23, 23, 0);
     fill(255, 200, 155, bodyAlpha);
     ellipse(this.x - cam.x, this.y - cam.y, 20, 20, 0);
-    drawPlayerArmor(this.x, this.y, this.armor);
+    drawPlayerArmor(this.x, this.y, this.armorSlots);
     if(this.invulnFrames > 0) {
         strokeWeight(3);
         stroke(170, 245, 255, 0.85);
@@ -444,11 +585,11 @@ Player.prototype.draw = function() {
     rect(this.x - cam.x - this.size, this.y - cam.y + this.size + 12, this.size * 2, 5);
     fill(0, 255, 0);
     rect(this.x - cam.x - this.size, this.y - cam.y + this.size + 12, constrain((this.hp/this.maxHp), 0, 1) * (this.size * 2), 5)
-    drawPlayerWeapon(player.x, player.y, player.r, this.inventory[this.selectedInventory], this.attacking);
+    drawPlayerWeapon(player.x, player.y, player.r, this.inventory[this.selectedInventory], this.attacking, this.swingDir);
 
-    // Draw swaying tree canopies, behind-player rocks, and chip particles OVER players but UNDER HUD!
-    if(scene === "adventure" && typeof drawWorldNodesCanopyAndParticles === "function") {
-        drawWorldNodesCanopyAndParticles();
+    // Draw bouncy ground drops, transparent village walls/buildings, swaying tree canopies & chips OVER players but UNDER HUD!
+    if(scene === "adventure" && typeof drawWorldForeground === "function") {
+        drawWorldForeground();
     }
 
     button(20, canvas.height - 215, 55, 55, [100, 100, 100], function() {
@@ -509,10 +650,10 @@ Player.prototype.draw = function() {
     text(Math.round(Math.min(this.stamina, this.maxStamina)) + "/" + Math.round(this.maxStamina), 115, canvas.height - 45, 20);
     text(Math.round(Math.min(this.exp, expNeeded)) + "/" + Math.round(expNeeded), 115, canvas.height - 45, 20);
 
-    // Chopping / Mining mechanic (mirrors mouse-swing attacking mechanic!)
+    // Chopping / Mining mechanic: requires actual swing speed (no resting tool on node) + node i-frames!
     var activeItem = this.inventory[this.selectedInventory];
     var activeTool = typeof TOOL_STATS !== "undefined" ? TOOL_STATS[activeItem] : null;
-    if(activeTool && typeof worldNodes !== "undefined" && scene === "adventure" && !inventoryOpen && this.gatherCool <= 0 && this.stamina >= 1) {
+    if(activeTool && typeof worldNodes !== "undefined" && scene === "adventure" && !inventoryOpen && this.stamina >= 1) {
         var toolPoints = [38, 56, 74, 88];
         var swingReach = Math.min(this.weponSpd * 10, 18);
         var hitNode = null;
@@ -546,14 +687,20 @@ Player.prototype.draw = function() {
             }
         }
 
-        if(hitNode) {
-            var swingMult = 1 + Math.min(this.weponSpd * 4, 2.2);
-            var gatherDmg = Math.max(1, Math.round(activeTool.power * swingMult));
+        // Only register a hit when actually swinging (or clicking) AND the node is not in i-frames!
+        var nowGather = Date.now();
+        var swingingEnough = this.swingVel >= 1.8 || clicked;
+        if(hitNode && nowGather >= (hitNode.invulnUntil || 0) && swingingEnough) {
+            var effectiveVel = Math.max(this.swingVel, clicked ? 6.5 : 0);
+            var swingScale = constrain(effectiveVel / 8.0, 0.35, 2.2);
+            var gatherDmg = Math.max(2, Math.round(activeTool.power * swingScale));
+            // Cap single-hit damage so starter tools never 1-shot trees or rocks
+            gatherDmg = Math.min(gatherDmg, Math.round(hitNode.maxHp * 0.45));
             hitNode.hp -= gatherDmg;
             hitNode.hitFlash = 8;
             hitNode.shake = 9;
-            hitNode._lastLocalHitAt = Date.now();
-            this.gatherCool = this.weponSpd > 0.05 ? 14 : 22;
+            hitNode.invulnUntil = nowGather + 260;
+            hitNode._lastLocalHitAt = nowGather;
 
             var pal = typeof NODE_PALETTES !== "undefined" && NODE_PALETTES[hitNode.kind];
             if(typeof spawnChipBurst === "function" && pal) {
@@ -569,13 +716,13 @@ Player.prototype.draw = function() {
                 hitNode.depleted = true;
                 hitNode.respawnAt = Date.now() + (hitNode.category === "ore" ? 40000 : 28000);
                 if(typeof spawnChipBurst === "function" && pal) {
-                    spawnChipBurst(hitNode.x, hitNode.y - 16, pal.chip, 12, 7);
+                    spawnChipBurst(hitNode.x, hitNode.y - 16, pal.chip, 10, 6);
                 }
-                if(typeof addResourceToBag === "function") {
-                    addResourceToBag(hitNode.dropItem, hitNode.dropQty);
+                if(typeof spawnDroppedItems === "function") {
+                    spawnDroppedItems(hitNode.x, hitNode.y, hitNode.dropItem, hitNode.dropQty, true);
                 }
             }
-        } else if(wrongKindNode && (dragged || this.weponSpd > 0.08) && (Date.now() - wrongToolNoticeAt) > 1800) {
+        } else if(wrongKindNode && swingingEnough && (Date.now() - wrongToolNoticeAt) > 1800) {
             wrongToolNoticeAt = Date.now();
             var hint = wrongKindNode.category === "tree" ? "Use Axe [4] for Trees" : "Use Pickaxe [3] for Ores & Rocks";
             popUps.push(new popUp(hint, canvas.width / 2, canvas.height / 3, 24, 120));
@@ -672,6 +819,7 @@ Player.prototype.draw = function() {
         }
     }
     fill(0, 0, 0, 0.5);
+    var prevSel = this.selectedInventory;
     for(var i = 0; i < 4; i+=1) {
         var slotX = canvas.width - 210;
         var slotY = canvas.height - 60 - i * 60;
@@ -688,9 +836,17 @@ Player.prototype.draw = function() {
             this.selectedInventory = i;
         }
         rect(slotX, slotY, 200, 50);
+        var hbObj = this.hotbarSlots && this.hotbarSlots[i];
+        if(hbObj && typeof drawItemIcon === "function") {
+            drawItemIcon(slotX + 6, slotY + 7, 36, hbObj.id);
+        }
         textAlign("left")
         fill(255, 255, 255);
-        text((i + 1) + ". " + this.inventory[i], canvas.width - 200, canvas.height - 25 - i * 60, 18)
+        var hbText = hbObj ? (hbObj.id + (hbObj.qty > 1 ? " x" + hbObj.qty : "")) : "empty";
+        text((i + 1) + ". " + hbText, slotX + 48, canvas.height - 26 - i * 60, 15)
+    }
+    if(this.selectedInventory !== prevSel && typeof syncPlayerDerivedStats === "function") {
+        syncPlayerDerivedStats(this);
     }
     if(this.exp > expNeeded) {
         this.exp-=expNeeded;

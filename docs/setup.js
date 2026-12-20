@@ -54,7 +54,9 @@ canvas.height = window.innerHeight;
 var mouseX = 0;
 var mouseY = 0;
 var dragged = false;
-var clicked = false
+var clicked = false;
+var mouseJustPressed = false;
+var mouseJustReleased = false;
 var keys = [];
 
 canvas.addEventListener("mousemove", function(e) {
@@ -64,8 +66,10 @@ canvas.addEventListener("mousemove", function(e) {
 });
 canvas.addEventListener("mousedown", function(e) {
     dragged = true;
+    mouseJustPressed = true;
 }, false);
 canvas.addEventListener("mouseup", function(e) {
+    mouseJustReleased = true;
     if(dragged === true) {
         clicked = true;
         dragged = false;
@@ -85,9 +89,11 @@ function changeGems(add) {
 function keysPressed(e) {
     // store an entry for every key pressed
     if(e.keyCode === 73 && !keys[73] && typeof inventoryOpen !== "undefined") {
+        if(inventoryOpen && typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = !inventoryOpen;
     }
     if(e.keyCode === 27 && typeof inventoryOpen !== "undefined" && inventoryOpen) {
+        if(typeof cancelInventoryDrag === "function") cancelInventoryDrag();
         inventoryOpen = false;
     }
     keys[e.keyCode] = true;

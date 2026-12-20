@@ -524,6 +524,7 @@ function npc(x, y, type, team) {
     this.netTargetY = y;
     this.netTargetR = 0;
     this.hitFlash = 0;
+    this.meleeInvulnUntil = 0;
     this._lastLocalHitAt = 0;
 };
 npc.prototype.draw = function() {
@@ -922,16 +923,26 @@ npc.prototype.update = function() {
           projectiles.push(new projectile(this.x, this.y, r - Math.PI, "snowball", "enemy"));
       }
     }
-    if(this.team !== "ally" && player.attacking && player.stamina >= 1 && player.selectedInventory === 0) {
+    var nowSword = Date.now();
+    var swordSwinging = (player.swingVel >= 1.6 || clicked);
+    var holdingSword = typeof isSwordItem === "function" ? isSwordItem(player.inventory[player.selectedInventory]) : (player.selectedInventory === 0);
+    if(this.team !== "ally" && nowSword >= (this.meleeInvulnUntil || 0) && swordSwinging && player.attacking && player.stamina >= 1 && holdingSword) {
         for(var i = 0; i < player.weponCollision.length; i+=1) {
-            if(dist(this.x, this.y, player.x + cos(player.r) * player.weponCollision[i], player.y + sin(player.r) * player.weponCollision[i]) < 10 + this.size/2 + player.weponSpd * 5) {
+            if(dist(this.x, this.y, player.x + cos(player.r) * player.weponCollision[i], player.y + sin(player.r) * player.weponCollision[i]) < 10 + this.size/2 + Math.min(player.weponSpd * 8, 18)) {
                 var r = atan2(this.y - player.y, this.x - player.x);
-                var dmg = player.weponDamage * (player.strength/100);
+                var effVel = Math.max(player.swingVel, clicked ? 6.5 : 0);
+                var swingScale = constrain(effVel / 8.0, 0.35, 2.0);
+                var dmg = player.weponDamage * (player.strength/100) * 3.0 * swingScale;
+                var kbForce = player.weponKnockback * (7.5 + Math.min(effVel * 0.4, 6.5));
+                if(this.type.indexOf("Slime") !== -1) {
+                    kbForce *= 1.6;
+                }
                 this.hp-=dmg;
                 this.playerHit = 100;
                 this.hitFlash = 8;
-                this.aX = cos(r) * player.weponKnockback;
-                this.aY = sin(r) * player.weponKnockback;
+                this.meleeInvulnUntil = nowSword + 200;
+                this.aX = cos(r) * kbForce;
+                this.aY = sin(r) * kbForce;
                 if(online) {
                     window.mp.reportEnemyHit(this, scene, dmg, this.aX, this.aY);
                 }
@@ -941,8 +952,8 @@ npc.prototype.update = function() {
     }
     if(online) {
         let dt = window.mp.getDt();
-        let recentlyHit = (Date.now() - this._lastLocalHitAt) < 140;
-        let posAlpha = 1 - Math.exp(-(recentlyHit ? 5 : 15) * dt);
+        let recentlyHit = (Date.now() - this._lastLocalHitAt) < 180;
+        let posAlpha = 1 - Math.exp(-(recentlyHit ? 4 : 15) * dt);
         let rotAlpha = 1 - Math.exp(-15 * dt);
         let dx = this.netTargetX - this.x;
         let dy = this.netTargetY - this.y;

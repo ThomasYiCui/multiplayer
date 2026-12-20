@@ -109,7 +109,8 @@ projectile.prototype.update = function() {
       }
     }
     this.life-=1;
-    if(this.team !== "ally" && player.attacking && player.stamina >= 1 && player.selectedInventory === 0) {
+    var holdingSword = typeof isSwordItem === "function" ? isSwordItem(player.inventory[player.selectedInventory]) : (player.selectedInventory === 0);
+    if(this.team !== "ally" && player.attacking && player.stamina >= 1 && holdingSword) {
         for(var i = 0; i < player.weponCollision.length; i+=1) {
             if(dist(this.x, this.y, player.x + cos(player.r) * player.weponCollision[i], player.y + sin(player.r) * player.weponCollision[i]) < 10 + this.size/2 + player.weponSpd * 5 + 10) {
                 this.r = atan2(this.y - (player.y + sin(player.r) * player.weponCollision[i]), this.x - (player.x + cos(player.r) * player.weponCollision[i]));
